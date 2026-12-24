@@ -145,8 +145,7 @@ export class PathEditor implements HasUnsavedChanges {
         action: async () => {
           if (this.isDirty()) this.store.save(this.model());
         },
-        onInvalid: () =>
-          this.pathForm().errorSummary()[0]?.fieldTree().focusBoundControl(),
+        onInvalid: () => this.focusInvalid(),
       },
     },
   );
@@ -192,9 +191,16 @@ export class PathEditor implements HasUnsavedChanges {
 
   /** Publishing takes the changes on the page along, so they have to be valid first. */
   protected publish(): void {
-    void submit(this.pathForm, async () =>
-      this.store.publish(this.isDirty() ? this.model() : undefined),
-    );
+    void submit(this.pathForm, {
+      action: async () =>
+        this.store.publish(this.isDirty() ? this.model() : undefined),
+      onInvalid: () => this.focusInvalid(),
+    });
+  }
+
+  /** The first problem may be far off screen in a long form. */
+  private focusInvalid(): void {
+    this.pathForm().errorSummary()[0]?.fieldTree().focusBoundControl();
   }
 
   /** Adds a stage at the end and puts the cursor in its name, once it is on the page. */

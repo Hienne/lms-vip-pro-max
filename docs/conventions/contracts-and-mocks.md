@@ -577,7 +577,7 @@ course that stopped being usable after it was added carries `issue`. A published
 within minutes, except in stages they finished. A retired path is read-only until it is published again. `/admin/paths/:id/learners` pages the people of a path
 with the figures of the learner's own map, `openingSoon` included; `assignable=true` lists whom the path can be given to, and only the server
 decides that. `give` is safe to repeat; `withdraw` answers `CORE-STATE_CONFLICT` for someone who does not follow the path. Existing databases need the backend's
-`docs/sql/upgrade/2026-12-25-team-learning-paths.sql`, then a new sign-in for the menu to show.
+`docs/sql/upgrade/2026-12-25-team-learning-paths.sql` and `2026-12-25-path-assignments.sql`, then a new sign-in for the menu to show.
 
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import

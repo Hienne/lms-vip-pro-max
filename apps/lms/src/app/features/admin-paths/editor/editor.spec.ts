@@ -397,6 +397,16 @@ describe('PathEditor', () => {
     expect(text(stages()[1])).toContain('Chặng cần ít nhất một khóa bắt buộc.');
   });
 
+  it('moves to the first invalid field instead of publishing', async () => {
+    await open('/admin/paths/102');
+    type(field('Tên lộ trình'), '');
+    await settle();
+    await press('Phát hành');
+    expect(document.activeElement).toBe(field('Tên lộ trình'));
+    expect(text()).toContain('Nhập tên lộ trình.');
+    expect(sentTo(pathAdminEndpoints.publish)).toEqual([]);
+  });
+
   it('saves what was changed before it publishes, then retires and publishes again', async () => {
     await open('/admin/paths/102');
     await press('Bỏ An toàn thông tin', stages()[0]);
