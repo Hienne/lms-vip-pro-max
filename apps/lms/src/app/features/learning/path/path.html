@@ -1,0 +1,103 @@
+@if (store.error$(); as error) {
+<ui-error-state
+  title="Không tải được lộ trình học"
+  [headingLevel]="1"
+  [message]="error.message"
+  [retryable]="error.kind !== 'forbidden'"
+  (retry)="store.retry()"
+/>
+} @else if (store.isMissing$()) {
+<ui-empty
+  variant="page"
+  [headingLevel]="1"
+  title="Không tìm thấy lộ trình học"
+  description="Lộ trình không còn mở cho bạn hoặc đường dẫn không đúng."
+>
+  <a uiButton variant="primary" routerLink="/paths">Về lộ trình học</a>
+</ui-empty>
+} @else if (store.path$(); as path) {
+<ui-page-header
+  [title]="path.name"
+  [description]="path.description ?? undefined"
+>
+  @if (store.next$(); as next) {
+  <a
+    slot="actions"
+    uiButton
+    variant="primary"
+    [routerLink]="next.link"
+    [attr.aria-label]="'Học tiếp: ' + next.title"
+    >Học tiếp</a
+  >
+  }
+</ui-page-header>
+
+@if (store.isCompleted$()) {
+<ui-alert class="path__notice" tone="success" [announce]="false">
+  Bạn đã hoàn thành lộ trình này.
+</ui-alert>
+} @else if (store.needsAssignment$()) {
+<ui-alert class="path__notice" tone="info" [announce]="false">
+  Các khóa tiếp theo cần được giao. Hãy liên hệ đầu mối đào tạo của đơn vị.
+</ui-alert>
+}
+
+<ui-section-card title="Các chặng" flush>
+  <span slot="action" class="path__total">{{ store.count$() }}</span>
+  <ol class="path__stages">
+    @for (stage of store.stages$(); track stage.id) {
+    <li class="path__stage" [attr.data-state]="stage.state">
+      <details [open]="stage.state === 'open'">
+        <summary class="path__summary">
+          <ui-icon class="path__mark" [name]="stage.icon" size="sm" />
+          <span class="path__heading">
+            <span class="path__name">{{ stage.title }}</span>
+            <span class="path__facts">
+              <span>{{ stage.status }}</span>
+              <span>{{ stage.count }}</span>
+              @if (stage.duration; as duration) {
+              <span>{{ duration }}</span>
+              } @if (stage.hint; as hint) {
+              <span>{{ hint }}</span>
+              }
+            </span>
+          </span>
+          <ui-icon class="path__chevron" name="chevron-right" size="sm" />
+        </summary>
+        <div class="path__body">
+          @if (stage.description; as description) {
+          <p class="path__description">{{ description }}</p>
+          }
+          <ul class="path__courses">
+            @for (course of stage.courses; track course.id) {
+            <li class="path__course" [attr.data-state]="course.state">
+              <ui-icon class="path__mark" [name]="course.icon" size="sm" />
+              @if (course.link; as link) {
+              <a class="path__title" [routerLink]="link">{{ course.title }}</a>
+              } @else {
+              <span class="path__title">{{ course.title }}</span>
+              }
+              <span class="path__facts">
+                <span>{{ course.status }}</span>
+                @if (course.optional) {
+                <span>Tự chọn</span>
+                }
+              </span>
+            </li>
+            }
+          </ul>
+        </div>
+      </details>
+    </li>
+    }
+  </ol>
+</ui-section-card>
+} @else {
+<div
+  uiSkeleton
+  variant="block"
+  class="path__placeholder"
+  role="status"
+  aria-label="Đang tải lộ trình học"
+></div>
+}

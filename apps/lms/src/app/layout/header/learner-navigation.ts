@@ -60,6 +60,7 @@ export function learnerNavigation(
             link.href === '/learn'
               ? [
                   { ...link, label: 'Khóa học của tôi' },
+                  ...route('paths', 'route'),
                   ...route('catalog', 'library'),
                 ]
               : [link],

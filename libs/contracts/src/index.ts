@@ -35,6 +35,8 @@ export * from './lib/personal/personal.schema';
 export * from './lib/personal/personal.endpoints';
 export * from './lib/certificate/certificate.schema';
 export * from './lib/certificate/certificate.endpoints';
+export * from './lib/learning-path/learning-path.schema';
+export * from './lib/learning-path/learning-path.endpoints';
 export * from './lib/feedback/feedback.schema';
 export * from './lib/feedback/feedback.endpoints';
 export * from './lib/http/datetime';

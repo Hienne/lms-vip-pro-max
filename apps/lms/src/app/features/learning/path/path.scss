@@ -1,0 +1,158 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.path {
+  &__placeholder {
+    min-height: 18rem;
+  }
+
+  &__notice {
+    margin-bottom: ui.space(4);
+  }
+
+  &__total {
+    @include ui.text(sm, muted);
+    @include ui.num;
+    white-space: nowrap;
+  }
+
+  &__stages,
+  &__courses {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__stage {
+    position: relative;
+    max-width: none;
+    padding-inline: ui.space(5);
+
+    & + & {
+      border-top: 1px solid ui.color(border);
+    }
+
+    // The line that joins one stage's mark to the next, behind the text.
+    &:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      inset-block: ui.space(10) calc(-1 * #{ui.space(3)});
+      inset-inline-start: calc(#{ui.space(5)} + 0.5rem);
+      width: 1px;
+      background: ui.color(border-strong);
+    }
+  }
+
+  &__summary {
+    display: flex;
+    gap: ui.space(3);
+    align-items: flex-start;
+    padding-block: ui.space(4);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:focus-visible {
+      @include ui.focus-ring;
+    }
+  }
+
+  &__mark {
+    flex: none;
+    margin-top: ui.space(1);
+    color: ui.color(text-muted);
+  }
+
+  &__stage[data-state='open'] &__summary &__mark {
+    color: ui.color(primary);
+  }
+
+  &__stage[data-state='completed'] &__summary &__mark,
+  &__course[data-state='completed'] &__mark {
+    color: ui.color(success);
+  }
+
+  &__heading {
+    @include ui.grow;
+    @include ui.stack(1);
+    min-width: 0;
+  }
+
+  &__name {
+    font-weight: ui.weight(semibold);
+    overflow-wrap: anywhere;
+  }
+
+  &__facts {
+    @include ui.text(sm, muted);
+    @include ui.num;
+
+    > span + span::before {
+      content: '·' / '';
+      margin-inline: ui.space(1);
+    }
+  }
+
+  &__chevron {
+    flex: none;
+    margin-top: ui.space(1);
+    color: ui.color(text-muted);
+  }
+
+  details[open] &__chevron {
+    transform: rotate(90deg);
+  }
+
+  &__body {
+    padding: 0 0 ui.space(4) calc(1rem + #{ui.space(3)});
+  }
+
+  &__description {
+    @include ui.text(sm, muted);
+    margin: 0 0 ui.space(2);
+  }
+
+  &__course {
+    display: grid;
+    max-width: none;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: ui.space(3);
+    padding-block: ui.space(2);
+
+    @include ui.bp(md) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    > .path__facts {
+      grid-column: 2;
+
+      @include ui.bp(md) {
+        grid-column: 3;
+      }
+    }
+  }
+
+  &__title {
+    color: ui.color(text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+
+    &:is(a) {
+      color: ui.color(primary);
+    }
+
+    &:is(a):hover {
+      text-decoration: underline;
+    }
+
+    &:is(a):focus-visible {
+      @include ui.focus-ring;
+    }
+  }
+}

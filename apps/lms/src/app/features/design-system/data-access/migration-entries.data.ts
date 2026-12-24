@@ -1179,6 +1179,26 @@ export const MIGRATION_ENTRIES = [
       'Sửa bản nháp và đăng phiên bản thiết kế mới. Đã kiểm tra giữ lịch sử phiên bản qua trình duyệt local.',
   },
   {
+    id: 'route-paths',
+    kind: 'route',
+    mockupSource: null,
+    target: 'paths',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: danh sách lộ trình học của đơn vị, đọc từ backend. Có đúng một lộ trình thì mở thẳng bản đồ.',
+  },
+  {
+    id: 'route-paths-id',
+    kind: 'route',
+    mockupSource: null,
+    target: 'paths/:id',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: bản đồ chặng của một lộ trình học. Trạng thái, số khóa và khóa học tiếp đều do backend tính.',
+  },
+  {
     id: 'route-chat-room',
     kind: 'route',
     mockupSource: null,
