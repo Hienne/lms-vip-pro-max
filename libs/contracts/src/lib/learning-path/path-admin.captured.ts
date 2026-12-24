@@ -1,8 +1,8 @@
 /**
  * Responses captured from the local backend on 2026-12-25: two rows of the list as `quantri.ban` reads it, and, as the
  * instructor of the team reads them, a published path with a course paused since, a page of the course search and the
- * first people of a path, one of them between two stages. Recapture them from the local stack when the backend's views
- * change.
+ * first people of a path, one of them between two stages; and the preview of an edit that leaves two stages without a
+ * required course. Recapture them from the local stack when the backend's views change.
  */
 export const capturedPathAdmin = {
   teams: [
@@ -80,6 +80,23 @@ export const capturedPathAdmin = {
             issue: null,
           },
         ],
+      },
+    ],
+  },
+  preview: {
+    affectedLearners: 1,
+    requiredAdded: 0,
+    requiredRemoved: 3,
+    problems: [
+      {
+        field: 'stages[0].courses',
+        code: 'REQUIRED',
+        message: 'Chặng cần ít nhất một khóa bắt buộc.',
+      },
+      {
+        field: 'stages[1].courses',
+        code: 'REQUIRED',
+        message: 'Chặng cần ít nhất một khóa bắt buộc.',
       },
     ],
   },

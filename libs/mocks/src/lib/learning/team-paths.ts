@@ -7,6 +7,8 @@ import {
   type ManagedPath,
   type Page,
   type PathCourseOption,
+  type PathEditPreview,
+  type SavePathCommand,
   type TeamPath,
 } from '@lms/contracts';
 import type { FakeRequest } from '../backend/fake-backend';
@@ -107,6 +109,45 @@ const seededPaths: readonly Omit<ManagedPath, 'teamName' | 'orgName'>[] = [
   },
 ];
 
+type SentStage = SavePathCommand['stages'][number];
+
+const requiredCourses = (stages: readonly SentStage[]) =>
+  stages
+    .flatMap((stage) => stage.courses)
+    .filter((course) => course.required)
+    .map((course) => course.courseId);
+
+/** What a stage asks of its learners, without the texts. */
+const obligations = (stages: readonly SentStage[]) =>
+  JSON.stringify(
+    stages.map(({ stageId, dueDays, courses }) => [
+      stageId,
+      dueDays,
+      courses.map(({ courseId, required }) => [courseId, required]),
+    ]),
+  );
+
+const missingRequired = (stages: readonly SentStage[]): FieldError[] =>
+  stages.length
+    ? stages.flatMap((stage, i) =>
+        stage.courses.some((course) => course.required)
+          ? []
+          : [
+              {
+                field: `stages[${i}].courses`,
+                code: 'REQUIRED',
+                message: 'Chặng cần ít nhất một khóa bắt buộc.',
+              },
+            ],
+      )
+    : [
+        {
+          field: 'stages',
+          code: 'REQUIRED',
+          message: 'Lộ trình cần ít nhất một chặng.',
+        },
+      ];
+
 /** The management side of the learning paths: one path per Nhóm, saved as a whole. */
 export class TeamPaths {
   private paths = [...seededPaths];
@@ -198,11 +239,14 @@ export class TeamPaths {
     const { expectedVersion, name, description, stages } = parsed.data;
     if (expectedVersion !== current.rowVersion)
       return refuse('learningConflict');
-    if (current.status !== 'draft') return refuse('stateConflict');
+    if (current.status === 'archived') return refuse('stateConflict');
     const known = new Set(current.stages.map((stage) => stage.stageId));
     if (stages.some((s) => s.stageId !== null && !known.has(s.stageId))) {
       return refuse('invalidReference');
     }
+    const problems =
+      current.status === 'published' ? missingRequired(stages) : [];
+    if (problems.length) return refuseFields('pathNotPublishable', problems);
     const saved: ManagedPath = {
       ...current,
       name,
@@ -219,42 +263,49 @@ export class TeamPaths {
     return this.keep(saved);
   }
 
+  /** Every follower counts as affected once a stage changes; only the server knows who really is. */
+  preview(request: FakeRequest): PathEditPreview {
+    const current = this.path(request);
+    const parsed = SavePathCommandSchema.safeParse(request.body);
+    if (!parsed.success) return refuse('validationFailed');
+    const { expectedVersion, stages } = parsed.data;
+    if (expectedVersion !== current.rowVersion)
+      return refuse('learningConflict');
+    const before = requiredCourses(current.stages);
+    const after = requiredCourses(stages);
+    return {
+      affectedLearners:
+        obligations(stages) === obligations(current.stages)
+          ? 0
+          : this.followers.counts(current.pathId).activeLearners,
+      requiredAdded: after.filter((id) => !before.includes(id)).length,
+      requiredRemoved: before.filter((id) => !after.includes(id)).length,
+      problems: current.status === 'published' ? missingRequired(stages) : [],
+    };
+  }
+
   publish(request: FakeRequest): ManagedPath {
     const current = this.readVersion(request);
     if (current.status === 'published') return refuse('stateConflict');
     if (current.status === 'archived' && this.livePath(current.teamId)) {
       return refuse('learningDuplicate');
     }
-    const problems: FieldError[] = current.stages.length
-      ? current.stages.flatMap((stage, i) => [
-          ...(stage.courses.some((course) => course.required)
-            ? []
-            : [
+    const problems: FieldError[] = [
+      ...missingRequired(current.stages),
+      ...current.stages.flatMap((stage, i) =>
+        stage.courses.flatMap((course, j) =>
+          course.issue
+            ? [
                 {
-                  field: `stages[${i}].courses`,
-                  code: 'REQUIRED',
-                  message: 'Chặng cần ít nhất một khóa bắt buộc.',
+                  field: `stages[${i}].courses[${j}]`,
+                  code: course.issue.toUpperCase(),
+                  message: 'Khóa đang tạm dừng.',
                 },
-              ]),
-          ...stage.courses.flatMap((course, j) =>
-            course.issue
-              ? [
-                  {
-                    field: `stages[${i}].courses[${j}]`,
-                    code: course.issue.toUpperCase(),
-                    message: 'Khóa đang tạm dừng.',
-                  },
-                ]
-              : [],
-          ),
-        ])
-      : [
-          {
-            field: 'stages',
-            code: 'REQUIRED',
-            message: 'Lộ trình cần ít nhất một chặng.',
-          },
-        ];
+              ]
+            : [],
+        ),
+      ),
+    ];
     if (problems.length) return refuseFields('pathNotPublishable', problems);
     return this.changeStatus(current, 'published');
   }

@@ -572,7 +572,9 @@ The management side (`pathAdminEndpoints`, `/admin/paths` and `/admin/paths/:id`
 at most one draft or published path (`LEARNING-DUPLICATE`). Courses come from `pathAdminEndpoints.courses`, any published
 course of the Ban (ADR 0006). `publish` answers `LEARNING-PATH_NOT_PUBLISHABLE` with every problem in the field errors, by
 position (`stages[i].courses[j]`); the editor shows each at its stage or course and never checks the rules itself. A
-course that stopped being usable after it was added carries `issue`. `/admin/paths/:id/learners` pages the people of a path
+course that stopped being usable after it was added carries `issue`. A published path is saved with the same `PUT` after
+`preview` said how many learners it affects and what would block it; the server then brings each learner to the new version
+within minutes, except in stages they finished. A retired path is read-only until it is published again. `/admin/paths/:id/learners` pages the people of a path
 with the figures of the learner's own map, `openingSoon` included; `assignable=true` lists whom the path can be given to, and only the server
 decides that. `give` is safe to repeat; `withdraw` answers `CORE-STATE_CONFLICT` for someone who does not follow the path. Existing databases need the backend's
 `docs/sql/upgrade/2026-12-25-team-learning-paths.sql`, then a new sign-in for the menu to show.

@@ -11,7 +11,9 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import {
   pathAdminEndpoints,
+  type FieldError,
   type ManagedPath,
+  type PathEditPreview,
   type SavePathCommand,
 } from '@lms/contracts';
 import { confirm, type ConfirmOptions } from '@lms/ui';
@@ -19,28 +21,63 @@ import { filter, map, of, switchMap, tap, type Observable } from 'rxjs';
 import { serverData } from '../../../../core/data-access/server-data';
 import { serverMutation } from '../../../../core/data-access/server-mutation';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
+import {
+  pathFields,
+  pathFormFrom,
+  type PathValue,
+} from '../../data-access/path-form';
 import { locateProblems } from './path-problems';
 
-export type PathFields = Omit<SavePathCommand, 'expectedVersion'>;
-
-/** What the caller asked for; `fields` are the changes to save first, if any. */
+/** What the caller asked for; `value` is the form to save first, if it has changes. */
 interface PathCommand {
-  readonly kind: 'save' | 'publish' | 'archive';
+  /** `apply` saves a path in use, `save` a draft. */
+  readonly kind: 'save' | 'apply' | 'publish' | 'archive';
   readonly path: ManagedPath;
-  readonly fields?: PathFields;
+  readonly value?: PathValue;
 }
 
 const DONE = {
   save: 'Đã lưu nháp',
+  apply: 'Đã áp dụng thay đổi',
   publish: 'Đã phát hành lộ trình',
   archive: 'Đã ngừng dùng lộ trình',
 } as const;
 
 const REFUSED = {
   save: 'Chưa lưu được lộ trình',
+  apply: 'Chưa áp dụng được thay đổi',
   publish: 'Chưa phát hành được lộ trình',
   archive: 'Chưa ngừng dùng được lộ trình',
 } as const;
+
+const saveBody = (path: ManagedPath, value: PathValue): SavePathCommand => ({
+  expectedVersion: path.rowVersion,
+  ...pathFields(value),
+});
+
+/** The server's numbers for an edit of a path in use, as the question before it is applied. */
+function effectOf(effect: PathEditPreview): string {
+  const { affectedLearners, requiredAdded, requiredRemoved } = effect;
+  const courses = [
+    requiredAdded ? `thêm ${requiredAdded}` : '',
+    requiredRemoved ? `bớt ${requiredRemoved}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return [
+    affectedLearners
+      ? `${affectedLearners} người đang theo lộ trình bị ảnh hưởng.`
+      : 'Không ai đang theo lộ trình bị ảnh hưởng.',
+    courses
+      ? `${courses[0].toUpperCase()}${courses.slice(1)} khóa bắt buộc.`
+      : 'Không thêm hay bớt khóa bắt buộc.',
+    affectedLearners
+      ? 'Chặng đã học xong giữ nguyên. Các chặng còn lại theo bản mới sau ít phút, hạn tính lại từ ngày mở chặng.'
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 /** One path in its editor: read, saved as a whole, published, retired, and read again after a version conflict. */
 @Injectable()
@@ -71,6 +108,8 @@ export class PathEditorStore {
     path: linkedSignal<ManagedPath | undefined>(() => this.data.value()),
     /** The last command sent, which its refusal is about. */
     command: signal<PathCommand | undefined>(undefined),
+    /** What the preview says would block the change, found before anything was sent to be saved. */
+    blocking: signal<readonly FieldError[]>([]),
     /** The row key of the stage that courses are being added to. */
     pickingFor: signal<string | undefined>(undefined),
   };
@@ -84,9 +123,38 @@ export class PathEditorStore {
     },
   );
 
+  /** Asks the server what an edit of a path in use would do, then asks the user with its answer. */
+  private readonly preview = serverMutation(
+    (command: PathCommand & { readonly value: PathValue }) =>
+      this.client
+        .call(pathAdminEndpoints.preview, {
+          params: { pathId: command.path.pathId },
+          body: saveBody(command.path, command.value),
+        })
+        .pipe(map((effect) => ({ command, effect }))),
+    {
+      errors: 'alert',
+      onSuccess: ({ command, effect }) => {
+        this.setBlocking(effect.problems);
+        if (effect.problems.length) return;
+        this.ask(
+          {
+            title: 'Áp dụng thay đổi?',
+            message: effectOf(effect),
+            confirmLabel: 'Áp dụng',
+          },
+          () => this.run('apply', command.value),
+        );
+      },
+    },
+  );
+
   readonly path$ = this.state.path.asReadonly();
   readonly pickingFor$ = this.state.pickingFor.asReadonly();
-  readonly isEditable$ = computed(() => this.path$()?.status === 'draft');
+  readonly isEditable$ = computed(() => {
+    const status = this.path$()?.status;
+    return status === 'draft' || status === 'published';
+  });
   readonly loadError$ = this.data.error;
   readonly isNotFound$ = computed(
     () =>
@@ -94,7 +162,15 @@ export class PathEditorStore {
       this.loadError$()?.messageCode === 'LEARNING-NOT_FOUND',
   );
   readonly isBusy$ = this.mutation.isPending;
-  readonly error$ = this.mutation.error;
+  private readonly error$ = computed(
+    () => this.mutation.error() ?? this.preview.error(),
+  );
+  private readonly fieldErrors$ = computed(
+    () => this.error$()?.fieldErrors ?? this.state.blocking(),
+  );
+  readonly isRefused$ = computed(
+    () => !!this.error$() || this.fieldErrors$().length > 0,
+  );
   readonly errorHeading$ = computed(
     () => REFUSED[this.state.command()?.kind ?? 'save'],
   );
@@ -104,13 +180,15 @@ export class PathEditorStore {
   );
   /** What the server found wrong, at the stage or course it names. */
   readonly problems$ = computed(() => {
-    const error = this.error$();
+    const path = this.path$();
+    const command = this.state.command();
     // A refused save speaks of what was sent, a refused publish of what is stored.
-    const stages =
-      error?.messageCode === 'LEARNING-PATH_NOT_PUBLISHABLE'
-        ? this.path$()?.stages
-        : this.state.command()?.fields?.stages;
-    return locateProblems(error?.fieldErrors ?? [], stages ?? []);
+    const speaksOfStored =
+      command?.kind === 'publish' &&
+      this.error$()?.messageCode === 'LEARNING-PATH_NOT_PUBLISHABLE';
+    const { stages = [] } =
+      (speaksOfStored ? path && pathFormFrom(path) : command?.value) ?? {};
+    return locateProblems(this.fieldErrors$(), stages);
   });
   /** One problem's own message does not say where it is; the place carries it instead. */
   readonly errorMessage$ = computed(() => {
@@ -118,7 +196,7 @@ export class PathEditorStore {
     const places = stages.size + courses.size;
     return places
       ? `Có ${places} chỗ cần sửa, lý do ghi ngay tại chặng hoặc khóa bên dưới.`
-      : this.error$()?.message;
+      : (this.error$()?.message ?? this.fieldErrors$()[0]?.message);
   });
   /** Courses of the path that cannot be assigned any more, such as one paused after publishing. */
   readonly blockedCourses$ = computed(() =>
@@ -136,16 +214,27 @@ export class PathEditorStore {
     this.state.command.set(command);
   }
 
+  private setBlocking(problems: readonly FieldError[]): void {
+    this.state.blocking.set(problems);
+  }
+
   private setPickingFor(key: string | undefined): void {
     this.state.pickingFor.set(key);
   }
 
-  save(fields: PathFields): void {
-    this.run('save', fields);
+  /** Saves a draft at once; for a path in use, asks first with what the change does to its learners. */
+  save(value: PathValue): void {
+    const path = this.path$();
+    if (path?.status !== 'published') return this.run('save', value);
+    if (this.isBusy$() || this.preview.isPending()) return;
+    this.forgetRefusal();
+    const command = { kind: 'apply', path, value } as const;
+    this.setCommand(command);
+    this.preview.run(command);
   }
 
-  /** Asks first, then saves `fields` when there are changes and publishes what the server stored. */
-  publish(fields?: PathFields): void {
+  /** Asks first, then saves `value` when there are changes and publishes what the server stored. */
+  publish(value?: PathValue): void {
     const path = this.path$();
     if (!path) return;
     this.ask(
@@ -154,16 +243,17 @@ export class PathEditorStore {
         message: `Người vào ${path.teamName} từ lúc này sẽ tự nhận lộ trình. Người đang ở trong nhóm không bị giao gì. Mọi học viên của ${path.orgName} xem được lộ trình để tham khảo.`,
         confirmLabel: 'Phát hành',
       },
-      () => this.run('publish', fields),
+      () => this.run('publish', value),
     );
   }
 
-  archive(): void {
+  archive(hasChanges: boolean): void {
     this.ask(
       {
         title: 'Ngừng dùng lộ trình?',
         message:
-          'Người vào nhóm sau này không nhận lộ trình nữa. Người đang theo vẫn học tiếp; những người khác không còn thấy lộ trình.',
+          'Người vào nhóm sau này không nhận lộ trình nữa. Người đang theo vẫn học tiếp; những người khác không còn thấy lộ trình.' +
+          (hasChanges ? ' Những thay đổi chưa lưu sẽ mất.' : ''),
         confirmLabel: 'Ngừng dùng',
         tone: 'warning',
       },
@@ -173,7 +263,7 @@ export class PathEditorStore {
 
   /** Reads the path again; the form follows it and drops what was not saved. */
   reload(): void {
-    this.mutation.reset();
+    this.forgetRefusal();
     this.data.reload();
   }
 
@@ -185,23 +275,30 @@ export class PathEditorStore {
     this.setPickingFor(undefined);
   }
 
-  private run(kind: PathCommand['kind'], fields?: PathFields): void {
+  private forgetRefusal(): void {
+    this.mutation.reset();
+    this.preview.reset();
+    this.setBlocking([]);
+  }
+
+  private run(kind: PathCommand['kind'], value?: PathValue): void {
     const path = this.path$();
     if (!path || this.isBusy$()) return;
-    const command = { kind, path, fields };
+    this.forgetRefusal();
+    const command = { kind, path, value };
     this.setCommand(command);
     this.mutation.run(command);
   }
 
-  private send({ kind, path, fields }: PathCommand): Observable<ManagedPath> {
+  private send({ kind, path, value }: PathCommand): Observable<ManagedPath> {
     const params = { pathId: path.pathId };
-    const saved = fields
+    const saved = value
       ? this.client.call(pathAdminEndpoints.save, {
           params,
-          body: { expectedVersion: path.rowVersion, ...fields },
+          body: saveBody(path, value),
         })
       : of(path);
-    if (kind === 'save') return saved;
+    if (kind === 'save' || kind === 'apply') return saved;
     return saved.pipe(
       // Kept even when the next step is refused: the server has these changes now.
       tap((current) => this.setPath(current)),

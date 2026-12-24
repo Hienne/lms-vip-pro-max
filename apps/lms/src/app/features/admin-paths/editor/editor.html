@@ -16,20 +16,25 @@
     <a uiButton [routerLink]="['/admin/paths', path.pathId, 'learners']"
       >Người học</a
     >
+    } @if (path.status === 'published') {
+    <button
+      uiButton
+      [disabled]="store.isBusy$()"
+      (click)="store.archive(isDirty())"
+    >
+      Ngừng dùng
+    </button>
     } @if (store.isEditable$()) {
     <button
       uiButton
       type="submit"
       form="path-form"
+      [variant]="path.status === 'published' ? 'primary' : 'secondary'"
       [disabled]="store.isBusy$() || !isDirty()"
     >
-      Lưu nháp
+      {{ path.status === 'published' ? 'Lưu và áp dụng' : 'Lưu nháp' }}
     </button>
-    } @if (path.status === 'published') {
-    <button uiButton [disabled]="store.isBusy$()" (click)="store.archive()">
-      Ngừng dùng
-    </button>
-    } @else {
+    } @if (path.status !== 'published') {
     <button
       uiButton
       variant="primary"
@@ -54,7 +59,7 @@
     Tải lại
   </button>
 </ui-alert>
-} @else if (store.error$()) {
+} @else if (store.isRefused$()) {
 <ui-alert
   #refusal
   class="path-editor__notice"
@@ -75,9 +80,9 @@
 </ui-alert>
 } @else if (!store.isEditable$()) {
 <ui-alert class="path-editor__notice" [announce]="false">
-  Chỉ sửa được lộ trình đang là bản nháp.
+  Phát hành lại để sửa lộ trình này.
 </ui-alert>
-} @if (store.blockedCourses$().length && !store.error$()) {
+} @if (store.blockedCourses$().length && !store.isRefused$()) {
 <ui-alert
   class="path-editor__notice"
   tone="warning"
@@ -179,12 +184,11 @@
                 (requiredChanged)="toggleRequired(row.key, $event)"
                 (removed)="removeCourse(row.key, $event, addCourse)"
               />
-              } @if (row.stageId !== null) { @if
-              (store.problems$().stages.get(row.stageId); as problem) {
+              } @if (store.problems$().stages.get(row.key); as problem) {
               <p class="path-editor__problem">
                 <ui-icon name="triangle-alert" size="sm" />{{ problem }}
               </p>
-              } }
+              }
               <div>
                 <button
                   #addCourse

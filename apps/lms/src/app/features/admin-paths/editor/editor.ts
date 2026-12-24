@@ -142,7 +142,9 @@ export class PathEditor implements HasUnsavedChanges {
     },
     {
       submission: {
-        action: async () => this.store.save(pathFields(this.model())),
+        action: async () => {
+          if (this.isDirty()) this.store.save(this.model());
+        },
         onInvalid: () =>
           this.pathForm().errorSummary()[0]?.fieldTree().focusBoundControl(),
       },
@@ -191,7 +193,7 @@ export class PathEditor implements HasUnsavedChanges {
   /** Publishing takes the changes on the page along, so they have to be valid first. */
   protected publish(): void {
     void submit(this.pathForm, async () =>
-      this.store.publish(this.isDirty() ? pathFields(this.model()) : undefined),
+      this.store.publish(this.isDirty() ? this.model() : undefined),
     );
   }
 
@@ -280,7 +282,7 @@ export class PathEditor implements HasUnsavedChanges {
   private updateStages(
     change: (stages: PathValue['stages']) => PathValue['stages'],
   ): void {
-    // The fieldset stops the buttons of a path that is not a draft, but not a drag.
+    // The fieldset stops the buttons of a retired path, but not a drag.
     if (!this.store.isEditable$()) return;
     this.model.update((path) => ({ ...path, stages: change(path.stages) }));
   }

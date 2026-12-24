@@ -519,6 +519,7 @@ export class LearningBackend {
       [pathAdminEndpoints.create, (r) => ok(this.teamPaths.create(r))],
       [pathAdminEndpoints.save, (r) => ok(this.teamPaths.save(r))],
       [pathAdminEndpoints.courses, (r) => ok(this.teamPaths.courses(r))],
+      [pathAdminEndpoints.preview, (r) => ok(this.teamPaths.preview(r))],
       [pathAdminEndpoints.publish, (r) => ok(this.teamPaths.publish(r))],
       [pathAdminEndpoints.archive, (r) => ok(this.teamPaths.archive(r))],
       [pathAdminEndpoints.learners, (r) => ok(this.teamPaths.learners(r))],

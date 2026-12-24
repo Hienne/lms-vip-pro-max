@@ -1298,7 +1298,7 @@ export const MIGRATION_ENTRIES = [
     checklist: [],
     status: 'todo',
     notes:
-      'Không có trong mockup: soạn tên, mô tả, các chặng và khóa của lộ trình một nhóm, lưu cả cây trong một lần, phát hành và ngừng dùng.',
+      'Không có trong mockup: soạn tên, mô tả, các chặng và khóa của lộ trình một nhóm, lưu cả cây trong một lần, phát hành và ngừng dùng. Lộ trình đang dùng sửa được sau khi xem số người bị ảnh hưởng.',
   },
   {
     id: 'route-admin-paths-id-learners',

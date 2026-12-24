@@ -7,6 +7,7 @@ import {
   GivePathCommandSchema,
   ManagedPathSchema,
   PathCourseOptionSchema,
+  PathEditPreviewSchema,
   PathLearnerSchema,
   PathLearnerStateSchema,
   SavePathCommandSchema,
@@ -53,12 +54,27 @@ export const pathAdminEndpoints = {
     params: pathParams,
     response: ManagedPathSchema,
   }),
+  /**
+   * Saves a draft, or a published path: then followers get the new version within minutes, except in stages they
+   * finished, and a tree that breaks a publishing rule is refused. A retired path answers `CORE-STATE_CONFLICT`.
+   */
   save: defineEndpoint({
     method: 'put',
     path: `${PATHS}/{pathId}`,
     params: pathParams,
     body: SavePathCommandSchema,
     response: ManagedPathSchema,
+  }),
+  /**
+   * What the same `save` would do, without storing anything; a stale version is refused as there. What would block the
+   * save comes in `problems`, not as a refusal.
+   */
+  preview: defineEndpoint({
+    method: 'post',
+    path: `${PATHS}/{pathId}/preview`,
+    params: pathParams,
+    body: SavePathCommandSchema,
+    response: PathEditPreviewSchema,
   }),
   /** Publishes a draft or a retired path; everyone in the Nhóm at that moment has no obligation. */
   publish: defineEndpoint({

@@ -232,16 +232,94 @@ describe('PathEditor', () => {
     expect(page().hasUnsavedChanges()).toBe(false);
   });
 
-  it('only shows a path that is in use', async () => {
+  it('applies a change of a path in use after asking with the numbers of the server', async () => {
     await open('/admin/paths/101');
-    expect(text()).toContain('Đang dùng');
+    expect(text(el.querySelector('ui-page-header'))).toContain('Đang dùng');
     expect(button('Lưu nháp')).toBeUndefined();
-    expect(el.querySelector('fieldset')?.disabled).toBe(true);
     // Its course was paused after the path went out.
     expect(text(el.querySelector('ui-alert[tone=warning]'))).toContain(
       'An toàn thông tin',
     );
     expect(text(courses(0)[1])).toContain('Đang tạm dừng');
+    expect(button('Lưu và áp dụng')?.disabled).toBe(true);
+
+    type(field('Số ngày', stages()[0]), '30');
+    courses(0)[1].querySelector('input')?.click();
+    await settle();
+    await save();
+    expect(sentTo(pathAdminEndpoints.preview)).toMatchObject([
+      { expectedVersion: 3, stages: [{ stageId: 201, dueDays: 30 }] },
+    ]);
+    expect(text(overlay())).toContain(
+      '2 người đang theo lộ trình bị ảnh hưởng. Thêm 1 khóa bắt buộc.',
+    );
+    expect(sent()).toEqual([]);
+
+    await press('Hủy', overlay());
+    expect(sent()).toEqual([]);
+    expect(page().hasUnsavedChanges()).toBe(true);
+
+    await save();
+    await press('Áp dụng', overlay());
+    expect(sent()).toEqual(sentTo(pathAdminEndpoints.preview).slice(1));
+    expect(page().hasUnsavedChanges()).toBe(false);
+    expect(field('Số ngày', stages()[0]).value).toBe('30');
+  });
+
+  it('says that nobody is affected when only a name changes', async () => {
+    await open('/admin/paths/101');
+    type(field('Tên lộ trình'), 'Tên mới');
+    await settle();
+    await save();
+    expect(text(overlay())).toContain(
+      'Không ai đang theo lộ trình bị ảnh hưởng.',
+    );
+  });
+
+  it('points at what blocks a change of a path in use, a new stage included', async () => {
+    await open('/admin/paths/101');
+    await press('Thêm chặng');
+    type(field('Tên chặng', stages()[1]), 'Tự làm');
+    await settle();
+    await save();
+    expect(text(el.querySelector('ui-alert'))).toContain(
+      'Chưa áp dụng được thay đổi',
+    );
+    expect(text(stages()[1])).toContain('Chặng cần ít nhất một khóa bắt buộc.');
+    expect(sent()).toEqual([]);
+
+    await press('Xóa chặng 2');
+    await press('Xóa chặng 1');
+    await save();
+    expect(text(el.querySelector('ui-alert'))).toContain(
+      'Lộ trình cần ít nhất một chặng.',
+    );
+  });
+
+  it('offers to reload when a path in use was changed by someone else', async () => {
+    await open('/admin/paths/101');
+    type(field('Tên lộ trình'), 'Tên của tôi');
+    await settle();
+    serve(pathAdminEndpoints.preview, backendRefusal('learningConflict'));
+    await save();
+    expect(text(el.querySelector('ui-alert'))).toContain(
+      'Lộ trình đã được người khác sửa',
+    );
+    await press('Tải lại');
+    expect(field('Tên lộ trình').value).toBe('BA CIF: 60 ngày đầu');
+    expect(text()).not.toContain('Lộ trình đã được người khác sửa');
+  });
+
+  it('only shows a retired path', async () => {
+    await open('/admin/paths/101');
+    type(field('Tên lộ trình'), 'Tên mới');
+    await settle();
+    await press('Ngừng dùng');
+    expect(text(overlay())).toContain('Những thay đổi chưa lưu sẽ mất.');
+    await press('Ngừng dùng', overlay());
+    expect(el.querySelector('fieldset')?.disabled).toBe(true);
+    expect(button('Lưu và áp dụng')).toBeUndefined();
+    expect(text()).toContain('Phát hành lại để sửa lộ trình này.');
   });
 
   it('points back to the list when the path does not exist', async () => {

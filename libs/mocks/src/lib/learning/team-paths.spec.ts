@@ -128,14 +128,57 @@ describe('the paths of the Nhóm in the mock backend', () => {
     expect(code(give('hocvien'))).toBe('CORE-ACCESS_DENIED');
   });
 
+  it('previews a change of a published path without saving it, and refuses a broken one', () => {
+    const at = { pathId: '101' };
+    const path = e.path.response.parse(call(e.path, 'quantri', at).body.data);
+    const command = (
+      courses: SavePathCommand['stages'][number]['courses'],
+    ) => ({
+      expectedVersion: path.rowVersion,
+      name: 'Tên mới',
+      description: null,
+      stages: path.stages.map((stage) => ({ ...stage, courses })),
+    });
+    const kept = path.stages[0].courses;
+    const preview = (courses: typeof kept) =>
+      e.preview.response.parse(
+        call(e.preview, 'quantri', at, command(courses)).body.data,
+      );
+    expect(preview(kept)).toMatchObject({ affectedLearners: 0, problems: [] });
+    expect(
+      preview([...kept, { ...kept[0], courseId: 2, required: true }]),
+    ).toEqual({
+      affectedLearners: 2,
+      requiredAdded: 1,
+      requiredRemoved: 0,
+      problems: [],
+    });
+    expect(preview([]).problems).toMatchObject([
+      { field: 'stages[0].courses', code: 'REQUIRED' },
+    ]);
+    expect(code(call(e.save, 'quantri', at, command([])))).toBe(
+      'LEARNING-PATH_NOT_PUBLISHABLE',
+    );
+    expect(call(e.path, 'quantri', at).body.data).toEqual(path);
+
+    const saved = call(e.save, 'quantri', at, command(kept));
+    expect(e.save.response.parse(saved.body.data)).toMatchObject({
+      name: 'Tên mới',
+      status: 'published',
+    });
+    expect(code(call(e.preview, 'quantri', at, command(kept)))).toBe(
+      'LEARNING-CONFLICT',
+    );
+  });
+
   it('answers every publishing problem at its stage or course, then publishes and retires', () => {
     const publish = (expectedVersion: number) =>
       call(e.publish, 'quantri', { pathId: '102' }, { expectedVersion });
     const refused = publish(1);
     expect(code(refused)).toBe('LEARNING-PATH_NOT_PUBLISHABLE');
     expect(refused.body.errors?.map((error) => error.field)).toEqual([
-      'stages[0].courses[1]',
       'stages[1].courses',
+      'stages[0].courses[1]',
     ]);
 
     const stage = (stageId: number, courseId: number) => ({

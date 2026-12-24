@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FieldErrorSchema } from '../http/envelope';
 
 /** The server's bounds on a path and its stages. */
 export const PATH_LIMITS = {
@@ -153,6 +154,18 @@ export const SavePathCommandSchema = z.object({
     .max(PATH_LIMITS.stages),
 });
 export type SavePathCommand = z.infer<typeof SavePathCommandSchema>;
+
+/** What a save would do to the people who follow the path; nothing is stored. */
+export const PathEditPreviewSchema = z.object({
+  /** Followers with a stage they have not finished that the edit changes. */
+  affectedLearners: z.number().int().nonnegative(),
+  /** Counts a course that turns from optional to required too. */
+  requiredAdded: z.number().int().nonnegative(),
+  requiredRemoved: z.number().int().nonnegative(),
+  /** Why the save would be refused, placed like the field errors of the save itself. */
+  problems: z.array(FieldErrorSchema),
+});
+export type PathEditPreview = z.infer<typeof PathEditPreviewSchema>;
 
 /** Publishing and retiring act on the version that was read. */
 export const ChangePathStatusCommandSchema = z.object({
