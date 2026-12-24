@@ -259,6 +259,7 @@ export class LearningBackend {
         state,
         requiredDone,
         requiredTotal,
+        own,
         stages,
       }) => ({
         pathId,
@@ -269,6 +270,7 @@ export class LearningBackend {
         requiredTotal,
         currentStageName:
           stages.find((stage) => stage.state === 'open')?.name ?? null,
+        own,
       }),
     );
   }

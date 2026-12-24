@@ -560,6 +560,9 @@ security boundary on every list, detail, media download and mutation.
 
 Learning paths (`learningPathEndpoints`, `/paths` and `/paths/:id`): stage and course states, counts, the next
 course and the reason a course cannot be opened all come from the server, and the screen only words them.
+`own` tells the learner's own path from one they can only look at, which makes the two sections of `/paths`. A stage
+opened for the learner carries `openedAt`, `dueAt` (end of a Vietnam day, null without a deadline) and `overdue`.
+Deploy the matching backend first: the fields are required.
 Mock data is a fixed answer per learner (`learningPathFixtures`), never a second copy of the rules.
 
 The management side (`pathAdminEndpoints`, `/admin/paths` and `/admin/paths/:id`) saves the name and all stages in one

@@ -34,6 +34,8 @@ export const LearningPathSummarySchema = z.object({
   requiredTotal: z.number().int().nonnegative(),
   /** Null once every stage is completed. */
   currentStageName: z.string().nullable(),
+  /** The caller follows or has finished this path; false for a path they can only look at. */
+  own: z.boolean(),
 });
 export type LearningPathSummary = z.infer<typeof LearningPathSummarySchema>;
 
@@ -56,13 +58,19 @@ export const PathStageSchema = z.object({
   stageId: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
-  /** Suggested days, not a deadline. */
+  /** Days planned for the stage; the caller's deadline is `dueAt`. */
   dueDays: z.number().int().positive().nullable(),
   state: PathStageStateSchema,
   requiredDone: z.number().int().nonnegative(),
   requiredTotal: z.number().int().nonnegative(),
   /** Required courses left in the open stage; only on the first locked stage after it. */
   remainingToUnlock: z.number().int().positive().nullable(),
+  /** Set only on a stage already opened for the caller in a path of their own. */
+  openedAt: BackendDateTimeSchema.nullable(),
+  /** End of a day in Vietnam time; null without a deadline. */
+  dueAt: BackendDateTimeSchema.nullable(),
+  /** Past `dueAt` and not completed. The learner can still go on. */
+  overdue: z.boolean(),
   courses: z.array(PathCourseSchema),
 });
 export type PathStage = z.infer<typeof PathStageSchema>;
@@ -77,6 +85,8 @@ export const LearningPathSchema = z.object({
   requiredTotal: z.number().int().nonnegative(),
   /** The course to take next in the open stage; null when none can be opened now. */
   nextCourseId: z.number().int().nullable(),
+  /** The caller follows or has finished this path; false for a path they can only look at. */
+  own: z.boolean(),
   stages: z.array(PathStageSchema),
 });
 export type LearningPath = z.infer<typeof LearningPathSchema>;

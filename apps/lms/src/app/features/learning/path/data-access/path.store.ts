@@ -57,7 +57,9 @@ export interface PathStageView {
   readonly icon: IconName;
   readonly status: string;
   readonly count: string;
-  readonly duration: string | null;
+  /** The deadline of a stage under way, or the days planned while it has none. */
+  readonly time: string | null;
+  readonly overdue: boolean;
   /** What opens a locked stage. */
   readonly hint: string | null;
   readonly courses: readonly PathCourseView[];
@@ -92,6 +94,21 @@ const hintOf = (stage: PathStage, index: number): string | null => {
     : `Còn ${stage.remainingToUnlock} khóa bắt buộc ở chặng đang học`;
 };
 
+/** The server's deadline is the end of a day in Vietnam, so the day is read in that zone whatever the browser's is. */
+const dayOf = (iso: string): string =>
+  new Date(iso).toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+
+const timeOf = (stage: PathStage): string | null => {
+  if (stage.dueAt !== null && stage.state !== 'completed')
+    return `Hạn ${dayOf(stage.dueAt)}`;
+  return stage.dueDays === null ? null : `Dự kiến ${stage.dueDays} ngày`;
+};
+
 const stageView = (stage: PathStage, index: number): PathStageView => ({
   id: stage.stageId,
   title: `Chặng ${index + 1} · ${stage.name}`,
@@ -100,7 +117,8 @@ const stageView = (stage: PathStage, index: number): PathStageView => ({
   icon: STAGE_STATE[stage.state].icon,
   status: STAGE_STATE[stage.state].label,
   count: `${stage.requiredDone}/${stage.requiredTotal} khóa bắt buộc`,
-  duration: stage.dueDays === null ? null : `Dự kiến ${stage.dueDays} ngày`,
+  time: timeOf(stage),
+  overdue: stage.overdue,
   hint: hintOf(stage, index),
   courses: stage.courses.map(courseView),
 });

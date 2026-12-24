@@ -20,6 +20,7 @@ describe('learningPathEndpoints', () => {
     ['list', e.paths, captured.list],
     ['path of a learner under way', e.path, captured.learning],
     ['path of a new learner', e.path, captured.fresh],
+    ['path of a new member of a Nhóm', e.path, captured.own],
   ] as const)(
     'parses the captured %s without losing a field',
     (_, endpoint, data) => {
@@ -28,7 +29,7 @@ describe('learningPathEndpoints', () => {
   );
 
   it('gives every captured course either an action or a reason', () => {
-    for (const path of [captured.learning, captured.fresh]) {
+    for (const path of [captured.learning, captured.fresh, captured.own]) {
       for (const course of path.stages.flatMap((s) => [...s.courses])) {
         expect(course.action === null).toBe(course.blockedReason !== null);
       }
