@@ -1,0 +1,188 @@
+<ui-breadcrumb
+  [items]="[
+    { label: 'Lộ trình của nhóm', href: '/admin/paths' },
+    { label: 'Soạn lộ trình' },
+  ]"
+/>
+
+@if (store.path$(); as path) {
+<ui-page-header [title]="path.name" [description]="path.teamName">
+  <div slot="actions" class="path-editor__actions">
+    <span class="path-editor__state" aria-live="polite">
+      @if (isDirty()) { Có thay đổi chưa lưu }
+    </span>
+    <app-team-path-status [status]="path.status" />
+    @if (store.isEditable$()) {
+    <button
+      uiButton
+      variant="primary"
+      type="submit"
+      form="path-form"
+      [disabled]="store.isSaving$() || !isDirty()"
+    >
+      Lưu nháp
+    </button>
+    }
+  </div>
+</ui-page-header>
+
+@if (store.isStale$()) {
+<ui-alert
+  #refusal
+  class="path-editor__notice"
+  tone="warning"
+  heading="Lộ trình đã được người khác sửa"
+>
+  Tải lại để xem bản mới nhất. Những gì bạn vừa sửa ở đây sẽ mất.
+  <button uiAlertAction uiButton size="sm" (click)="store.reload()">
+    Tải lại
+  </button>
+</ui-alert>
+} @else if (store.saveError$(); as error) {
+<ui-alert
+  #refusal
+  class="path-editor__notice"
+  tone="danger"
+  heading="Chưa lưu được lộ trình"
+  >{{ error.message }}</ui-alert
+>
+} @else if (store.loadError$(); as error) {
+<ui-alert
+  class="path-editor__notice"
+  tone="danger"
+  heading="Không tải lại được lộ trình"
+>
+  {{ error.message }}
+  <button uiAlertAction uiButton size="sm" (click)="store.reload()">
+    Thử lại
+  </button>
+</ui-alert>
+} @else if (!store.isEditable$()) {
+<ui-alert class="path-editor__notice" [announce]="false">
+  Chỉ sửa được lộ trình đang là bản nháp.
+</ui-alert>
+}
+
+<form id="path-form" [formRoot]="pathForm">
+  <!-- One switch for every control, the move buttons of the list included. -->
+  <fieldset
+    class="path-editor__fields"
+    [disabled]="store.isSaving$() || !store.isEditable$()"
+  >
+    <ui-section-card title="Thông tin lộ trình">
+      <div class="stack">
+        <ui-field label="Tên lộ trình" required>
+          <input uiInput [formField]="pathForm.name" />
+        </ui-field>
+        <ui-field
+          label="Mô tả"
+          hint="Lộ trình dành cho ai, học xong làm được gì."
+        >
+          <textarea
+            uiTextarea
+            rows="3"
+            [formField]="pathForm.description"
+          ></textarea>
+        </ui-field>
+      </div>
+    </ui-section-card>
+
+    <ui-section-card title="Các chặng">
+      <div class="stack">
+        @if (stages().length === 0) {
+        <ui-empty
+          variant="inline"
+          title="Chưa có chặng nào"
+          description="Thêm chặng đầu tiên, ví dụ “Tuần đầu”"
+        />
+        } @else {
+        <div uiSortableList label="Các chặng" (moved)="moveStage($event)">
+          <!-- Tracked by the row's own key: a field cannot be read once its row is gone. -->
+          @for (row of stages(); track row.key) { @if (pathForm.stages[$index];
+          as stage) {
+          <ui-sortable-item
+            class="path-editor__item"
+            [label]="row.name.trim() || 'Chặng ' + ($index + 1)"
+          >
+            <div
+              class="path-editor__stage"
+              role="group"
+              [attr.aria-label]="'Chặng ' + ($index + 1)"
+            >
+              <div class="path-editor__stage-head">
+                <h3>Chặng {{ $index + 1 }}</h3>
+                <button
+                  uiIconButton
+                  size="sm"
+                  variant="danger"
+                  [label]="'Xóa chặng ' + ($index + 1)"
+                  (click)="removeStage(row.key, add)"
+                >
+                  <ui-icon name="trash-2" size="sm" />
+                </button>
+              </div>
+              <div class="path-editor__stage-fields">
+                <ui-field label="Tên chặng" required>
+                  <input uiInput [formField]="stage.name" />
+                </ui-field>
+                <ui-field label="Số ngày" required>
+                  <input
+                    uiInput
+                    type="number"
+                    inputmode="numeric"
+                    [formField]="stage.dueDays"
+                  />
+                </ui-field>
+              </div>
+              <ui-field label="Mô tả chặng">
+                <textarea
+                  uiTextarea
+                  rows="2"
+                  [formField]="stage.description"
+                ></textarea>
+              </ui-field>
+            </div>
+          </ui-sortable-item>
+          } }
+        </div>
+        }
+        <div>
+          <button
+            #add
+            uiButton
+            type="button"
+            [disabled]="stages().length >= limits.stages"
+            (click)="addStage()"
+          >
+            <ui-icon name="plus" size="sm" />Thêm chặng
+          </button>
+        </div>
+      </div>
+    </ui-section-card>
+  </fieldset>
+</form>
+} @else if (store.isNotFound$()) {
+<ui-empty
+  title="Không tìm thấy lộ trình"
+  description="Lộ trình không tồn tại hoặc không thuộc nhóm nào."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" routerLink="/admin/paths">Về danh sách nhóm</a>
+</ui-empty>
+} @else if (store.loadError$(); as error) {
+<ui-error-state
+  title="Không mở được lộ trình"
+  [headingLevel]="1"
+  [message]="error.message"
+  [retryable]="error.kind !== 'forbidden'"
+  (retry)="store.reload()"
+/>
+} @else {
+<div
+  uiSkeleton
+  variant="block"
+  class="path-editor__placeholder"
+  role="status"
+  aria-label="Đang tải lộ trình"
+></div>
+}

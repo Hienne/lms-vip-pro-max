@@ -226,6 +226,29 @@ export const SCREEN_TABLE = {
         },
       ],
     },
+    LEARNING_PATH_MANAGEMENT: {
+      nav: { icon: 'route', section: 'Nội dung' },
+      screens: [
+        {
+          path: 'admin/paths',
+          title: 'Lộ trình của nhóm',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/teams/teams').then(
+              (m) => m.PathTeams,
+            ),
+        },
+        {
+          path: 'admin/paths/:id',
+          title: 'Soạn lộ trình',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/editor/editor').then(
+              (m) => m.PathEditor,
+            ),
+        },
+      ],
+    },
     COURSE_MANAGEMENT: {
       nav: { icon: 'book-open', section: 'Nội dung' },
       search: {},

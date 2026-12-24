@@ -360,6 +360,14 @@ export const SEED_FUNCTIONS: readonly FunctionInfo[] = [
     parentFunctionId: null,
     sortNo: 55,
   },
+  {
+    id: 21,
+    code: 'LEARNING_PATH_MANAGEMENT',
+    name: 'Lộ trình của nhóm',
+    routePattern: '/admin/paths',
+    parentFunctionId: null,
+    sortNo: 57,
+  },
 ];
 
 export const SEED_ROLES: readonly SeedRole[] = [
@@ -369,7 +377,7 @@ export const SEED_ROLES: readonly SeedRole[] = [
     name: 'Quản trị viên gốc',
     description:
       'Quản trị toàn hệ thống và cấp/thu hồi ADMIN hoặc SUPER_ADMIN.',
-    functionIds: [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20],
+    functionIds: [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21],
   },
   {
     roleId: 2,
@@ -377,7 +385,7 @@ export const SEED_ROLES: readonly SeedRole[] = [
     name: 'Quản trị viên',
     description:
       'Quản trị nghiệp vụ theo GLOBAL/ORG; không cấp quyền quản trị.',
-    functionIds: [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20],
+    functionIds: [1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21],
   },
   {
     roleId: 3,
@@ -391,7 +399,7 @@ export const SEED_ROLES: readonly SeedRole[] = [
     code: 'INSTRUCTOR',
     name: 'Giảng viên',
     description: 'Giảng viên hoặc cán bộ quản lý nội dung theo scope được cấp.',
-    functionIds: [1, 5, 6, 7, 8, 13, 17, 18, 20],
+    functionIds: [1, 5, 6, 7, 8, 13, 17, 18, 20, 21],
   },
   {
     roleId: 5,

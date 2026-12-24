@@ -1,0 +1,11 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.path-teams {
+  &__placeholder {
+    min-height: 18rem;
+  }
+}

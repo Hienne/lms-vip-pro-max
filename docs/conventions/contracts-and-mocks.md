@@ -556,10 +556,16 @@ security boundary on every list, detail, media download and mutation.
 | Saved                                                              | Corresponding learner function **and** served integration    | Still no Java endpoint; direct routes are closed with mock API disabled.                                                  |
 | Certificates                                                       | `LEARNING_PROGRESS`                                          | Own completed enrollment cycle only; any other id answers `LEARNING-NOT_FOUND`. No download: the browser prints it.       |
 | Learning paths                                                     | `COURSE_LEARNING`                                            | Published paths of the learner's own unit; any other id answers `LEARNING-NOT_FOUND`. Read-only: no enrolment is created. |
+| Learning paths of a Nhóm (management)                              | `SUPER_ADMIN + GLOBAL`, ADMIN/INSTRUCTOR + GLOBAL/ORG/TEAM   | Paths of the Nhóm the caller manages; OWN alone and another Nhóm answer `CORE-ACCESS_DENIED`.                             |
 
 Learning paths (`learningPathEndpoints`, `/paths` and `/paths/:id`): stage and course states, counts, the next
 course and the reason a course cannot be opened all come from the server, and the screen only words them.
 Mock data is a fixed answer per learner (`learningPathFixtures`), never a second copy of the rules.
+
+The management side (`pathAdminEndpoints`, `/admin/paths` and `/admin/paths/:id`) saves the name and all stages in one
+`PUT` with `expectedVersion`; a stale version answers `LEARNING-CONFLICT` and the editor offers to reload. A Nhóm has
+at most one draft or published path (`LEARNING-DUPLICATE`). Existing databases need the backend's
+`docs/sql/upgrade/2026-12-25-team-learning-paths.sql`, then a new sign-in for the menu to show.
 
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import

@@ -1281,6 +1281,26 @@ export const MIGRATION_ENTRIES = [
     status: 'todo',
   },
   {
+    id: 'route-admin-paths',
+    kind: 'route',
+    mockupSource: null,
+    target: 'admin/paths',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: các nhóm người dùng quản lý và trạng thái lộ trình của từng nhóm. Chỉ có một nhóm đã có lộ trình thì mở thẳng trang soạn.',
+  },
+  {
+    id: 'route-admin-paths-id',
+    kind: 'route',
+    mockupSource: null,
+    target: 'admin/paths/:id',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: soạn tên, mô tả và các chặng của lộ trình một nhóm, lưu cả cây trong một lần.',
+  },
+  {
     id: 'route-admin-catalog',
     kind: 'route',
     mockupSource: 'src/pages/admin-content.js · adminCatalog',

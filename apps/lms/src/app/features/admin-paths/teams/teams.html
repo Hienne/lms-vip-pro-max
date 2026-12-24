@@ -1,0 +1,108 @@
+<ui-page-header
+  title="Lộ trình của nhóm"
+  description="Mỗi nhóm có một lộ trình: các chặng cần học và số ngày cho từng chặng."
+/>
+
+@if (store.teams$().length === 0 && store.error$(); as error) {
+<ui-error-state
+  title="Không tải được danh sách nhóm"
+  [headingLevel]="2"
+  [message]="error.message"
+  [retryable]="error.kind !== 'forbidden'"
+  (retry)="store.retry()"
+/>
+} @else if (store.isLoading$()) {
+<div
+  uiSkeleton
+  variant="block"
+  class="path-teams__placeholder"
+  role="status"
+  aria-label="Đang tải danh sách nhóm"
+></div>
+} @else if (store.isEmpty$()) {
+<ui-empty
+  title="Bạn chưa quản lý nhóm nào"
+  description="Quản trị viên cấp quyền giảng viên cho từng nhóm."
+  [headingLevel]="2"
+/>
+} @else {
+<ui-section-card title="Nhóm bạn quản lý" flush>
+  <div uiTableWrap>
+    <table uiTable responsive>
+      <caption class="sr-only">
+        Nhóm bạn quản lý và trạng thái lộ trình
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" uiTableCell>Nhóm</th>
+          <th scope="col" uiTableCell>Lộ trình</th>
+          <th scope="col" uiTableCell nowrap>Trạng thái</th>
+          <th scope="col" uiTableCell class="col-actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (team of store.teams$(); track team.teamId) {
+        <tr>
+          <td uiTableCell data-label="Nhóm">
+            <span [id]="'path-team-' + team.teamId">{{ team.teamName }}</span>
+            @if (store.showsOrg$()) {
+            <div uiTableSub>{{ team.orgName }}</div>
+            }
+          </td>
+          <td uiTableCell data-label="Lộ trình">
+            @if (team.path; as path) {
+            <a uiTablePrimary [routerLink]="['/admin/paths', path.pathId]"
+              >{{ path.name }}</a
+            >
+            } @else { <span uiTableSub>–</span> }
+          </td>
+          <td uiTableCell nowrap data-label="Trạng thái">
+            <app-team-path-status [status]="team.path?.status ?? null" />
+          </td>
+          <td uiTableCell class="col-actions" data-label="Thao tác">
+            @if (!team.path || team.path.status === 'archived') {
+            <button
+              uiButton
+              size="sm"
+              [attr.aria-describedby]="'path-team-' + team.teamId"
+              (click)="store.startCreate(team.teamId)"
+            >
+              Tạo lộ trình
+            </button>
+            } @else {
+            <a
+              uiButton
+              size="sm"
+              [routerLink]="['/admin/paths', team.path.pathId]"
+              >{{ team.path.status === 'draft' ? 'Soạn tiếp' : 'Xem' }}</a
+            >
+            }
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ui-section-card>
+}
+
+<ng-template
+  [uiDrawer]="!!store.creating$()"
+  uiDrawerVariant="dialog"
+  [uiDrawerTitle]="'Tạo lộ trình cho ' + (store.creating$()?.teamName ?? '')"
+  [uiDrawerFooter]="createFooter"
+  [uiDrawerBusy]="store.isCreating$()"
+  uiDrawerBusyLabel="Đang tạo…"
+  (uiDrawerDismiss)="store.cancelCreate()"
+>
+  <app-create-path-form [teamName]="store.creating$()?.teamName ?? ''" />
+</ng-template>
+<ng-template #createFooter let-close="close">
+  <ui-form-actions
+    formId="create-path-form"
+    submitLabel="Tạo bản nháp"
+    cancelLabel="Hủy"
+    [saving]="store.isCreating$()"
+    (cancel)="close()"
+  />
+</ng-template>
