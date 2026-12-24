@@ -1,5 +1,9 @@
 import { validate, type SchemaPath } from '@angular/forms/signals';
-import type { ManagedPath, SavePathCommand } from '@lms/contracts';
+import type {
+  ManagedCourse,
+  ManagedPath,
+  SavePathCommand,
+} from '@lms/contracts';
 
 export interface StageValue {
   /** Identifies the row on screen while it moves; a new stage has no id yet. */
@@ -7,7 +11,9 @@ export interface StageValue {
   readonly stageId: number | null;
   readonly name: string;
   readonly description: string;
+  /** Null for a stage without a due date. */
   readonly dueDays: number | null;
+  readonly courses: readonly ManagedCourse[];
 }
 
 export interface PathValue {
@@ -24,6 +30,7 @@ export const newStage = (key: string): StageValue => ({
   name: '',
   description: '',
   dueDays: null,
+  courses: [],
 });
 
 export const pathFormFrom = (path: ManagedPath): PathValue => ({
@@ -35,6 +42,7 @@ export const pathFormFrom = (path: ManagedPath): PathValue => ({
     name: stage.name,
     description: stage.description ?? '',
     dueDays: stage.dueDays,
+    courses: stage.courses,
   })),
 });
 
@@ -48,8 +56,11 @@ export const pathFields = (
     stageId: stage.stageId,
     name: stage.name.trim(),
     description: stage.description.trim() || null,
-    // The form refuses a missing number of days before it is sent.
-    dueDays: stage.dueDays ?? 0,
+    dueDays: stage.dueDays,
+    courses: stage.courses.map(({ courseId, required }) => ({
+      courseId,
+      required,
+    })),
   })),
 });
 

@@ -1,14 +1,65 @@
 import {
+  ChangePathStatusCommandSchema,
   CreatePathCommandSchema,
   SavePathCommandSchema,
+  type FieldError,
+  type ManagedCourse,
   type ManagedPath,
+  type Page,
+  type PathCourseOption,
   type TeamPath,
 } from '@lms/contracts';
 import type { FakeRequest } from '../backend/fake-backend';
-import { refuse } from './learning-reply';
+import { refuse, refuseFields } from './learning-reply';
 
 /** A Nhóm as the paths need it; `managedTeams` of the directory lists those of the caller. */
 export type ManagedTeam = Omit<TeamPath, 'path'>;
+
+/** The Ban's courses; one was paused after paths had taken it. */
+const courses: readonly Omit<ManagedCourse & PathCourseOption, 'required'>[] = [
+  {
+    courseId: 1,
+    code: 'FE-DEMO-C1',
+    title: 'Tổng quan hệ thống Core Banking',
+    programName: 'Nền tảng nghiệp vụ Core Banking',
+    issue: null,
+  },
+  {
+    courseId: 2,
+    code: 'FE-DEMO-C2',
+    title: 'Quy trình quản lý thay đổi',
+    programName: 'Vận hành hệ thống Core Banking',
+    issue: null,
+  },
+  {
+    courseId: 3,
+    code: 'FE-DEMO-C3',
+    title: 'Vận hành cuối ngày EOD/COB',
+    programName: 'Vận hành hệ thống Core Banking',
+    issue: null,
+  },
+  {
+    courseId: 5,
+    code: 'FE-DEMO-C5',
+    title: 'Phân hệ tiền gửi',
+    programName: 'Nền tảng nghiệp vụ Core Banking',
+    issue: null,
+  },
+  {
+    courseId: 6,
+    code: 'FE-DEMO-C6',
+    title: 'An toàn thông tin',
+    programName: 'An toàn thông tin',
+    issue: 'paused',
+  },
+];
+
+const inPath = (courseId: number, required: boolean): ManagedCourse => {
+  const { code, title, issue } =
+    courses.find((course) => course.courseId === courseId) ??
+    refuse('invalidReference');
+  return { courseId, code, title, required, issue };
+};
 
 /** One published and one draft path, so the list shows each state a Nhóm can start from. */
 const seededPaths: readonly Omit<ManagedPath, 'teamName' | 'orgName'>[] = [
@@ -20,7 +71,13 @@ const seededPaths: readonly Omit<ManagedPath, 'teamName' | 'orgName'>[] = [
     status: 'published',
     rowVersion: 3,
     stages: [
-      { stageId: 201, name: 'Nền tảng CIF', description: null, dueDays: 14 },
+      {
+        stageId: 201,
+        name: 'Nền tảng CIF',
+        description: null,
+        dueDays: 14,
+        courses: [inPath(1, true), inPath(6, false)],
+      },
     ],
   },
   {
@@ -36,8 +93,15 @@ const seededPaths: readonly Omit<ManagedPath, 'teamName' | 'orgName'>[] = [
         name: 'Tuần đầu',
         description: 'Làm quen với phân hệ tiền gửi.',
         dueDays: 7,
+        courses: [inPath(1, true), inPath(6, true)],
       },
-      { stageId: 203, name: 'Nghiệp vụ chính', description: null, dueDays: 30 },
+      {
+        stageId: 203,
+        name: 'Nghiệp vụ chính',
+        description: null,
+        dueDays: 30,
+        courses: [inPath(5, false)],
+      },
     ],
   },
 ];
@@ -55,7 +119,9 @@ export class TeamPaths {
 
   teams(request: FakeRequest): TeamPath[] {
     return this.managedTeams(request).map((team) => {
-      const path = this.paths.find((row) => row.teamId === team.teamId);
+      const path =
+        this.livePath(team.teamId) ??
+        this.paths.find((row) => row.teamId === team.teamId);
       return {
         ...team,
         path: path
@@ -63,6 +129,32 @@ export class TeamPaths {
           : null,
       };
     });
+  }
+
+  courses(request: FakeRequest): Page<PathCourseOption> {
+    this.team(request, Number(request.query['teamId']));
+    const q = (request.query['q'] ?? '').trim().toLowerCase();
+    const page = Number(request.query['page'] ?? 0);
+    const size = Number(request.query['size'] ?? 20);
+    const found = courses
+      .filter(
+        (course) =>
+          !course.issue &&
+          `${course.code} ${course.title}`.toLowerCase().includes(q),
+      )
+      .map(({ courseId, code, title, programName }) => ({
+        courseId,
+        code,
+        title,
+        programName,
+      }));
+    return {
+      items: found.slice(page * size, (page + 1) * size),
+      page,
+      size,
+      totalElements: found.length,
+      totalPages: Math.ceil(found.length / size),
+    };
   }
 
   path(request: FakeRequest): ManagedPath {
@@ -78,9 +170,7 @@ export class TeamPaths {
     if (!parsed.success) return refuse('validationFailed');
     const { teamId, name, description } = parsed.data;
     const team = this.team(request, teamId);
-    if (this.paths.some((row) => row.teamId === teamId)) {
-      return refuse('learningDuplicate');
-    }
+    if (this.livePath(teamId)) return refuse('learningDuplicate');
     const path = {
       pathId: this.nextId++,
       teamId,
@@ -114,12 +204,88 @@ export class TeamPaths {
       stages: stages.map((stage) => ({
         ...stage,
         stageId: stage.stageId ?? this.nextId++,
+        courses: stage.courses.map((course) =>
+          inPath(course.courseId, course.required),
+        ),
       })),
     };
+    return this.keep(saved);
+  }
+
+  publish(request: FakeRequest): ManagedPath {
+    const current = this.readVersion(request);
+    if (current.status === 'published') return refuse('stateConflict');
+    if (current.status === 'archived' && this.livePath(current.teamId)) {
+      return refuse('learningDuplicate');
+    }
+    const problems: FieldError[] = current.stages.length
+      ? current.stages.flatMap((stage, i) => [
+          ...(stage.courses.some((course) => course.required)
+            ? []
+            : [
+                {
+                  field: `stages[${i}].courses`,
+                  code: 'REQUIRED',
+                  message: 'Chặng cần ít nhất một khóa bắt buộc.',
+                },
+              ]),
+          ...stage.courses.flatMap((course, j) =>
+            course.issue
+              ? [
+                  {
+                    field: `stages[${i}].courses[${j}]`,
+                    code: course.issue.toUpperCase(),
+                    message: 'Khóa đang tạm dừng.',
+                  },
+                ]
+              : [],
+          ),
+        ])
+      : [
+          {
+            field: 'stages',
+            code: 'REQUIRED',
+            message: 'Lộ trình cần ít nhất một chặng.',
+          },
+        ];
+    if (problems.length) return refuseFields('pathNotPublishable', problems);
+    return this.changeStatus(current, 'published');
+  }
+
+  archive(request: FakeRequest): ManagedPath {
+    const current = this.readVersion(request);
+    if (current.status !== 'published') return refuse('stateConflict');
+    return this.changeStatus(current, 'archived');
+  }
+
+  /** The path to publish or retire, refused when the caller read an older version. */
+  private readVersion(request: FakeRequest): ManagedPath {
+    const current = this.path(request);
+    const parsed = ChangePathStatusCommandSchema.safeParse(request.body);
+    if (!parsed.success) return refuse('validationFailed');
+    return parsed.data.expectedVersion === current.rowVersion
+      ? current
+      : refuse('learningConflict');
+  }
+
+  private changeStatus(
+    path: ManagedPath,
+    status: ManagedPath['status'],
+  ): ManagedPath {
+    return this.keep({ ...path, status, rowVersion: path.rowVersion + 1 });
+  }
+
+  private keep(path: ManagedPath): ManagedPath {
     this.paths = this.paths.map((row) =>
-      row.pathId === saved.pathId ? saved : row,
+      row.pathId === path.pathId ? path : row,
     );
-    return saved;
+    return path;
+  }
+
+  private livePath(teamId: number) {
+    return this.paths.find(
+      (row) => row.teamId === teamId && row.status !== 'archived',
+    );
   }
 
   private team(request: FakeRequest, teamId: number): ManagedTeam {

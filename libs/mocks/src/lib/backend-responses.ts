@@ -333,6 +333,13 @@ export const BACKEND_RESPONSES = {
     title: 'Tham chiếu chưa hợp lệ',
     message: 'ID tham chiếu không tồn tại hoặc không đúng quan hệ.',
   },
+  pathNotPublishable: {
+    status: 200,
+    code: 'LEARNING-PATH_NOT_PUBLISHABLE',
+    title: 'Chưa thể phát hành',
+    message:
+      'Lộ trình còn thiếu nội dung hoặc có khóa không dùng được. Hãy xem từng chặng.',
+  },
   noteLimit: {
     status: 200,
     code: 'LEARNING-NOTE_LIMIT',

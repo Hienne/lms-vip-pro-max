@@ -18,6 +18,7 @@ describe('the paths of the Nhóm in the mock backend', () => {
     username: string,
     params: Record<string, string> = {},
     body?: unknown,
+    query: Record<string, string> = {},
   ): FakeReply => {
     const login = backend.handle(authV1Endpoints.login, {
       token: null,
@@ -28,7 +29,7 @@ describe('the paths of the Nhóm in the mock backend', () => {
     return backend.handle(endpoint, {
       token: login.accessToken,
       params,
-      query: {},
+      query,
       body,
     }) as FakeReply;
   };
@@ -77,6 +78,7 @@ describe('the paths of the Nhóm in the mock backend', () => {
       stages: [second, { ...first, stageId: null }].map((stage) => ({
         ...stage,
         dueDays: 5,
+        courses: [],
       })),
     };
     const saved = e.save.response.parse(save(command).body.data);
@@ -84,5 +86,51 @@ describe('the paths of the Nhóm in the mock backend', () => {
     expect(saved.stages[1].stageId).not.toBe(first.stageId);
     expect(saved.rowVersion).toBe(path.rowVersion + 1);
     expect(code(save(command))).toBe('LEARNING-CONFLICT');
+  });
+
+  it('searches the courses a path may use, for the manager of the Nhóm only', () => {
+    const search = (user: string) =>
+      call(e.courses, user, {}, undefined, { teamId: '7', q: 'EOD' });
+    const page = e.courses.response.parse(search('quantri').body.data);
+    expect(page.items.map((course) => course.title)).toEqual([
+      'Vận hành cuối ngày EOD/COB',
+    ]);
+    expect(code(search('hocvien'))).toBe('CORE-ACCESS_DENIED');
+  });
+
+  it('answers every publishing problem at its stage or course, then publishes and retires', () => {
+    const publish = (expectedVersion: number) =>
+      call(e.publish, 'quantri', { pathId: '102' }, { expectedVersion });
+    const refused = publish(1);
+    expect(code(refused)).toBe('LEARNING-PATH_NOT_PUBLISHABLE');
+    expect(refused.body.errors?.map((error) => error.field)).toEqual([
+      'stages[0].courses[1]',
+      'stages[1].courses',
+    ]);
+
+    const stage = (stageId: number, courseId: number) => ({
+      stageId,
+      name: 'Chặng',
+      description: null,
+      dueDays: null,
+      courses: [{ courseId, required: true }],
+    });
+    save({
+      expectedVersion: 1,
+      name: 'BA Tiền gửi',
+      description: null,
+      stages: [stage(202, 1), stage(203, 2)],
+    });
+    const published = e.publish.response.parse(publish(2).body.data);
+    expect(published.status).toBe('published');
+    const archived = call(
+      e.archive,
+      'quantri',
+      { pathId: '102' },
+      { expectedVersion: published.rowVersion },
+    );
+    expect(e.archive.response.parse(archived.body.data).status).toBe(
+      'archived',
+    );
   });
 });

@@ -5,6 +5,7 @@ export const PATH_LIMITS = {
   name: 255,
   description: 2000,
   stages: 50,
+  stageCourses: 50,
   stageDays: 365,
 } as const;
 
@@ -28,11 +29,42 @@ export const TeamPathSchema = z.object({
 });
 export type TeamPath = z.infer<typeof TeamPathSchema>;
 
+/** Why a course cannot be assigned; a path keeps a course that got one after it was added. */
+export const PathCourseIssueSchema = z.enum([
+  'paused',
+  'archived',
+  'unpublished',
+  'catalog_unavailable',
+  'other_org',
+]);
+export type PathCourseIssue = z.infer<typeof PathCourseIssueSchema>;
+
+export const ManagedCourseSchema = z.object({
+  courseId: z.number().int(),
+  code: z.string(),
+  title: z.string(),
+  required: z.boolean(),
+  /** Null when the course can be assigned. */
+  issue: PathCourseIssueSchema.nullable(),
+});
+export type ManagedCourse = z.infer<typeof ManagedCourseSchema>;
+
+/** A course of the Ban that a path may use, whichever Nhóm owns it (ADR 0006). */
+export const PathCourseOptionSchema = z.object({
+  courseId: z.number().int(),
+  code: z.string(),
+  title: z.string(),
+  programName: z.string(),
+});
+export type PathCourseOption = z.infer<typeof PathCourseOptionSchema>;
+
 export const ManagedStageSchema = z.object({
   stageId: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
+  /** Null when the stage has no due date. */
   dueDays: z.number().int().positive().nullable(),
+  courses: z.array(ManagedCourseSchema),
 });
 export type ManagedStage = z.infer<typeof ManagedStageSchema>;
 
@@ -73,9 +105,21 @@ export const SavePathCommandSchema = z.object({
         stageId: z.number().int().nullable(),
         name: NameSchema,
         description: DescriptionSchema,
-        dueDays: z.number().int().min(1).max(PATH_LIMITS.stageDays),
+        /** Null for a stage without a due date. */
+        dueDays: z.number().int().min(1).max(PATH_LIMITS.stageDays).nullable(),
+        /** In order; a course is in the path once. */
+        courses: z
+          .array(
+            z.object({ courseId: z.number().int(), required: z.boolean() }),
+          )
+          .max(PATH_LIMITS.stageCourses),
       }),
     )
     .max(PATH_LIMITS.stages),
 });
 export type SavePathCommand = z.infer<typeof SavePathCommandSchema>;
+
+/** Publishing and retiring act on the version that was read. */
+export const ChangePathStatusCommandSchema = z.object({
+  expectedVersion: z.number().int().nonnegative(),
+});

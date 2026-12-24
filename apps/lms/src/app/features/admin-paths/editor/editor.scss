@@ -52,12 +52,19 @@
     }
   }
 
+  &__problem {
+    @include ui.row(1);
+    @include ui.text(sm);
+    margin: 0;
+    color: ui.color(danger);
+  }
+
   &__stage-fields {
     display: grid;
     gap: ui.space(3);
 
     @include ui.bp(md) {
-      grid-template-columns: minmax(0, 1fr) 8rem;
+      grid-template-columns: minmax(0, 1fr) 15rem;
     }
   }
 }

@@ -323,7 +323,11 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
     ],
     [
       'Thêm và xếp các chặng',
-      'Trong bản nháp, thêm từng chặng, nhập tên và số ngày. Kéo chặng hoặc dùng nút lên, xuống để đổi thứ tự, rồi bấm Lưu nháp. Bạn có thể quay lại soạn tiếp bất cứ lúc nào.',
+      'Trong bản nháp, thêm từng chặng, nhập tên và số ngày nếu chặng có hạn. Kéo chặng hoặc dùng nút lên, xuống để đổi thứ tự, rồi bấm Lưu nháp. Bạn có thể quay lại soạn tiếp bất cứ lúc nào.',
+    ],
+    [
+      'Thêm khóa và phát hành',
+      'Bấm Thêm khóa trong từng chặng, chọn khóa bắt buộc hay tự chọn, rồi bấm Phát hành. Chỗ nào chưa đạt sẽ có lý do ghi ngay tại chặng hoặc khóa đó.',
     ],
   ]),
   ...screen('/admin/questions', 'QUESTION_BANK', [

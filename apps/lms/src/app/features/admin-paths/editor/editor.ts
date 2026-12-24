@@ -16,15 +16,21 @@ import {
   FormField,
   FormRoot,
   maxLength,
+  submit,
   validate,
 } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
-import { PATH_LIMITS } from '@lms/contracts';
+import {
+  PATH_LIMITS,
+  type ManagedCourse,
+  type PathCourseOption,
+} from '@lms/contracts';
 import {
   Alert,
   AlertAction,
   Breadcrumb,
   Button,
+  DrawerOutlet,
   Empty,
   ErrorState,
   Field,
@@ -48,10 +54,13 @@ import {
   pathFormFrom,
   requiredText,
   type PathValue,
+  type StageValue,
 } from '../data-access/path-form';
+import { CoursePicker } from './components/course-picker/course-picker';
+import { StageCourses } from './components/stage-courses/stage-courses';
 import { PathEditorStore } from './data-access/editor.store';
 
-/** Soạn lộ trình của một nhóm: its name and its stages, saved together as a draft. */
+/** Soạn lộ trình của một nhóm: its name, stages and courses, saved together, then published or retired. */
 @Component({
   selector: 'app-path-editor',
   imports: [
@@ -59,6 +68,8 @@ import { PathEditorStore } from './data-access/editor.store';
     AlertAction,
     Breadcrumb,
     Button,
+    CoursePicker,
+    DrawerOutlet,
     Empty,
     ErrorState,
     Field,
@@ -73,6 +84,7 @@ import { PathEditorStore } from './data-access/editor.store';
     Skeleton,
     SortableItem,
     SortableList,
+    StageCourses,
     TeamPathStatus,
     Textarea,
   ],
@@ -116,10 +128,10 @@ export class PathEditor implements HasUnsavedChanges {
         });
         validate(stage.dueDays, ({ value }) => {
           const days = value();
-          return days !== null &&
-            Number.isInteger(days) &&
-            days >= 1 &&
-            days <= PATH_LIMITS.stageDays
+          return days === null ||
+            (Number.isInteger(days) &&
+              days >= 1 &&
+              days <= PATH_LIMITS.stageDays)
             ? undefined
             : {
                 kind: 'days',
@@ -136,6 +148,23 @@ export class PathEditor implements HasUnsavedChanges {
       },
     },
   );
+
+  /** Where each course of the path is: course id to the number of its stage. */
+  protected readonly placed = computed(
+    () =>
+      new Map(
+        this.stages().flatMap((stage, index) =>
+          stage.courses.map(({ courseId }) => [courseId, index + 1] as const),
+        ),
+      ),
+  );
+  /** The stage the course drawer fills. */
+  protected readonly picking = computed(() => {
+    const key = this.store.pickingFor$();
+    const index = this.stages().findIndex((stage) => stage.key === key);
+    const stage = this.stages()[index];
+    return stage && { stage, number: index + 1 };
+  });
 
   protected readonly isDirty = computed(() => {
     const path = this.store.path$();
@@ -157,6 +186,13 @@ export class PathEditor implements HasUnsavedChanges {
 
   hasUnsavedChanges(): boolean {
     return this.isDirty();
+  }
+
+  /** Publishing takes the changes on the page along, so they have to be valid first. */
+  protected publish(): void {
+    void submit(this.pathForm, async () =>
+      this.store.publish(this.isDirty() ? pathFields(this.model()) : undefined),
+    );
   }
 
   /** Adds a stage at the end and puts the cursor in its name, once it is on the page. */
@@ -186,9 +222,66 @@ export class PathEditor implements HasUnsavedChanges {
     });
   }
 
+  protected moveCourse(key: string, { from, to }: SortableMove): void {
+    this.updateCourses(key, (courses) => {
+      const moved = [...courses];
+      moveItemInArray(moved, from, to);
+      return moved;
+    });
+  }
+
+  protected toggleRequired(key: string, { courseId }: ManagedCourse): void {
+    this.updateCourses(key, (courses) =>
+      courses.map((course) =>
+        course.courseId === courseId
+          ? { ...course, required: !course.required }
+          : course,
+      ),
+    );
+  }
+
+  /** The pressed button goes with its row, so focus moves to `next`. */
+  protected removeCourse(
+    key: string,
+    { courseId }: ManagedCourse,
+    next: HTMLElement,
+  ): void {
+    this.updateCourses(key, (courses) =>
+      courses.filter((course) => course.courseId !== courseId),
+    );
+    next.focus();
+  }
+
+  /** A ticked course goes to the end of the stage as required; ticked again, it leaves. */
+  protected toggleCourse(
+    key: string,
+    { courseId, code, title }: PathCourseOption,
+  ): void {
+    this.updateCourses(key, (courses) =>
+      courses.some((course) => course.courseId === courseId)
+        ? courses.filter((course) => course.courseId !== courseId)
+        : [...courses, { courseId, code, title, required: true, issue: null }],
+    );
+  }
+
+  private updateCourses(
+    key: string,
+    change: (courses: StageValue['courses']) => StageValue['courses'],
+  ): void {
+    this.updateStages((stages) =>
+      stages.map((stage) =>
+        stage.key === key
+          ? { ...stage, courses: change(stage.courses) }
+          : stage,
+      ),
+    );
+  }
+
   private updateStages(
     change: (stages: PathValue['stages']) => PathValue['stages'],
   ): void {
+    // The fieldset stops the buttons of a path that is not a draft, but not a drag.
+    if (!this.store.isEditable$()) return;
     this.model.update((path) => ({ ...path, stages: change(path.stages) }));
   }
 }

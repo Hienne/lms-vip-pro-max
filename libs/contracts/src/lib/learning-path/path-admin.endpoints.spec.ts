@@ -12,27 +12,45 @@ describe('pathAdminEndpoints', () => {
       ]),
     ).toEqual([
       ['teams', 'get', '/api/v1/learning-paths/teams', undefined],
+      ['courses', 'get', '/api/v1/learning-paths/courses', undefined],
       ['create', 'post', '/api/v1/learning-paths', undefined],
       ['path', 'get', '/api/v1/learning-paths/{pathId}', undefined],
       ['save', 'put', '/api/v1/learning-paths/{pathId}', undefined],
+      ['publish', 'post', '/api/v1/learning-paths/{pathId}/publish', undefined],
+      ['archive', 'post', '/api/v1/learning-paths/{pathId}/archive', undefined],
     ]);
   });
 
   it('parses the captured answers without losing a field', () => {
     expect(e.teams.response.parse(captured.teams)).toEqual(captured.teams);
     expect(e.path.response.parse(captured.path)).toEqual(captured.path);
+    expect(e.courses.response.parse(captured.courses)).toEqual(
+      captured.courses,
+    );
   });
 
   it('holds a stage to the limits of the server', () => {
-    const save = (dueDays: number) =>
+    const save = (dueDays: number | null) =>
       e.save.body.safeParse({
         expectedVersion: 0,
         name: 'BA Tiền gửi',
         description: null,
         stages: [
-          { stageId: null, name: 'Tuần đầu', description: null, dueDays },
+          {
+            stageId: null,
+            name: 'Tuần đầu',
+            description: null,
+            dueDays,
+            courses: [{ courseId: 1, required: true }],
+          },
         ],
       }).success;
-    expect([0, 1, 365, 366].map(save)).toEqual([false, true, true, false]);
+    expect([null, 0, 1, 365, 366].map(save)).toEqual([
+      true,
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 });

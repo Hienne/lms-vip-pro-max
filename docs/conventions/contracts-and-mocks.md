@@ -564,7 +564,10 @@ Mock data is a fixed answer per learner (`learningPathFixtures`), never a second
 
 The management side (`pathAdminEndpoints`, `/admin/paths` and `/admin/paths/:id`) saves the name and all stages in one
 `PUT` with `expectedVersion`; a stale version answers `LEARNING-CONFLICT` and the editor offers to reload. A Nhóm has
-at most one draft or published path (`LEARNING-DUPLICATE`). Existing databases need the backend's
+at most one draft or published path (`LEARNING-DUPLICATE`). Courses come from `pathAdminEndpoints.courses`, any published
+course of the Ban (ADR 0006). `publish` answers `LEARNING-PATH_NOT_PUBLISHABLE` with every problem in the field errors, by
+position (`stages[i].courses[j]`); the editor shows each at its stage or course and never checks the rules itself. A
+course that stopped being usable after it was added carries `issue`. Existing databases need the backend's
 `docs/sql/upgrade/2026-12-25-team-learning-paths.sql`, then a new sign-in for the menu to show.
 
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->

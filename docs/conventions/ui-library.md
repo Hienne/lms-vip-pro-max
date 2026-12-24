@@ -388,7 +388,7 @@ and never call `Date.now()` themselves. Specs provide `{ provide: NOW, useValue:
 | Non-modal panel under a button (theme picker) | `uiPopover` directive on CDK overlay + CDK focus trap (`@angular/aria` has no popover pattern)                                |
 | Wizard stepper (`.stepper`)                   | CDK stepper; numbered steps joined by 1px connectors (primary up to the current step), no cards, vertical below `md`          |
 | Bar pinned to the viewport bottom             | `appBottomBar` directive (`apps/lms/src/app/layout/shell-insets.ts`) reports its height to `ShellInsets`; the owl rises by it |
-| Sortable lists (`.sort-item`, `.drag-handle`) | CDK drag-drop, with keyboard move buttons                                                                                     |
+| Sortable lists (`.sort-item`, `.drag-handle`) | CDK drag-drop, with keyboard move buttons; `stacked` puts them under the content on a phone                                   |
 
 **Drawers.** `uiDrawer` opens the template it sits on while its condition is true and
 closes it when the condition turns false (even while busy). `uiDrawerBusy` blocks every way the

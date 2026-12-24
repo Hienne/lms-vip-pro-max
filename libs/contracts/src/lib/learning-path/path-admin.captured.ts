@@ -1,6 +1,6 @@
 /**
- * Responses captured from the local backend on 2026-12-24: two rows of the list as `quantri.ban` reads it, and a draft
- * saved by the instructor of its team. Recapture them from the local stack when the backend's views change.
+ * Responses captured from the local backend on 2026-12-24: two rows of the list as `quantri.ban` reads it, and, as the
+ * instructor of the team reads them, a published path with a course paused since and a page of the course search. Recapture them from the local stack when the backend's views change.
  */
 export const capturedPathAdmin = {
   teams: [
@@ -25,17 +25,74 @@ export const capturedPathAdmin = {
     teamName: 'Nhóm BA&QC Tiền gửi',
     orgName: 'Ban Quản lý và phát triển Core Banking',
     name: 'BA Tiền gửi',
-    description: 'Cho cán bộ BA và QC mới của nhóm.',
-    status: 'draft',
-    rowVersion: 4,
+    description: null,
+    status: 'published',
+    rowVersion: 5,
     stages: [
       {
-        stageId: 8,
-        name: 'Tuần đầu',
-        description: 'Làm quen với phân hệ tiền gửi.',
-        dueDays: 7,
+        stageId: 5,
+        name: 'B',
+        description: null,
+        dueDays: 14,
+        courses: [
+          {
+            courseId: 3,
+            code: 'FE-DEMO-C3',
+            title: 'Vận hành cuối ngày EOD/COB',
+            required: true,
+            issue: 'paused',
+          },
+          {
+            courseId: 5,
+            code: 'FE-DEMO-C5',
+            title: 'Phân hệ tiền gửi',
+            required: false,
+            issue: null,
+          },
+          {
+            courseId: 1,
+            code: 'FE-DEMO-C1',
+            title: 'Tổng quan hệ thống Core Banking',
+            required: true,
+            issue: null,
+          },
+        ],
       },
-      { stageId: 9, name: 'Nghiệp vụ chính', description: null, dueDays: 30 },
+      {
+        stageId: 4,
+        name: 'A',
+        description: null,
+        dueDays: null,
+        courses: [
+          {
+            courseId: 2,
+            code: 'FE-DEMO-C2',
+            title: 'Quy trình quản lý thay đổi',
+            required: true,
+            issue: null,
+          },
+        ],
+      },
     ],
+  },
+  courses: {
+    items: [
+      {
+        courseId: 6,
+        code: 'FE-DEMO-C6',
+        title: 'An toàn thông tin',
+        programName: 'An toàn thông tin',
+      },
+      {
+        courseId: 5,
+        code: 'FE-DEMO-C5',
+        title: 'Phân hệ tiền gửi',
+        programName: 'Nền tảng nghiệp vụ Core Banking',
+      },
+    ],
+    page: 0,
+    size: 2,
+    totalElements: 6,
+    totalPages: 3,
   },
 } as const;
