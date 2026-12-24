@@ -156,6 +156,47 @@ describe('Path', () => {
     expect(course('Văn hóa').querySelector('a')).not.toBeNull();
   });
 
+  it('says the next stage opens in a few minutes once the open one is done', async () => {
+    show({
+      own: true,
+      stages: [
+        { ...path.stages[0], requiredDone: 2 },
+        { ...path.stages[2], remainingToUnlock: null, openingSoon: true },
+        path.stages[3],
+      ],
+    });
+    await open('/paths/1');
+    expect(text(stages()[1])).toContain('Chưa mở');
+    expect(text(stages()[1])).toContain('Chặng tiếp theo sẽ mở trong ít phút');
+    expect(text(stages()[1])).not.toContain('Mở sau khi xong');
+    expect(text(stages()[2])).toContain('Mở sau khi xong chặng 2');
+  });
+
+  it('names the paused course that holds the open stage of an own path', async () => {
+    show({ own: true });
+    await open('/paths/1');
+    expect(text(stages()[0].querySelector('summary'))).toContain(
+      'Chờ khóa “An toàn thông tin cho cán bộ CNTT” mở lại',
+    );
+  });
+
+  it('does not say a path to look at is waiting for a course', async () => {
+    await open('/paths/1');
+    expect(text(stages()[0].querySelector('summary'))).not.toContain('mở lại');
+  });
+
+  it('sends nobody to ask for an assignment that an own path gives by itself', async () => {
+    show({
+      ...learningPathFixtures['000007'][0],
+      own: true,
+    });
+    await open('/paths/1');
+    expect(text(course('Quy trình quản lý thay đổi'))).toContain(
+      'Chờ được giao',
+    );
+    expect(text()).not.toContain('Hãy liên hệ');
+  });
+
   it('links a course the learner can act on, also in a locked stage', async () => {
     await open('/paths/1');
     const optional = course('Thanh toán liên ngân hàng');

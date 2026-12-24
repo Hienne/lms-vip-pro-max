@@ -562,6 +562,8 @@ Learning paths (`learningPathEndpoints`, `/paths` and `/paths/:id`): stage and c
 course and the reason a course cannot be opened all come from the server, and the screen only words them.
 `own` tells the learner's own path from one they can only look at, which makes the two sections of `/paths`. A stage
 opened for the learner carries `openedAt`, `dueAt` (end of a Vietnam day, null without a deadline) and `overdue`.
+In an own path the stage states are the ones the server stored, so a stage whose courses are all done stays `open` until
+the server records it, and the stage after it has `openingSoon`: the map says it opens in a few minutes.
 Deploy the matching backend first: the fields are required.
 Mock data is a fixed answer per learner (`learningPathFixtures`), never a second copy of the rules.
 

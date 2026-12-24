@@ -65,6 +65,8 @@ export const PathStageSchema = z.object({
   requiredTotal: z.number().int().nonnegative(),
   /** Required courses left in the open stage; only on the first locked stage after it. */
   remainingToUnlock: z.number().int().positive().nullable(),
+  /** Everything before it is done; the server opens it within minutes. Only in a path of the caller's own. */
+  openingSoon: z.boolean(),
   /** Set only on a stage already opened for the caller in a path of their own. */
   openedAt: BackendDateTimeSchema.nullable(),
   /** End of a day in Vietnam time; null without a deadline. */
