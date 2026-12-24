@@ -11,6 +11,7 @@ import {
 } from '@lms/contracts';
 import type { FakeRequest } from '../backend/fake-backend';
 import { refuse, refuseFields } from './learning-reply';
+import { PathLearners } from './path-learners';
 
 /** A Nhóm as the paths need it; `managedTeams` of the directory lists those of the caller. */
 export type ManagedTeam = Omit<TeamPath, 'path'>;
@@ -110,6 +111,7 @@ const seededPaths: readonly Omit<ManagedPath, 'teamName' | 'orgName'>[] = [
 export class TeamPaths {
   private paths = [...seededPaths];
   private nextId = 1000;
+  private readonly followers = new PathLearners();
 
   constructor(
     private readonly managedTeams: (
@@ -125,7 +127,12 @@ export class TeamPaths {
       return {
         ...team,
         path: path
-          ? { pathId: path.pathId, name: path.name, status: path.status }
+          ? {
+              pathId: path.pathId,
+              name: path.name,
+              status: path.status,
+              ...this.followers.counts(path.pathId),
+            }
           : null,
       };
     });
@@ -256,6 +263,18 @@ export class TeamPaths {
     const current = this.readVersion(request);
     if (current.status !== 'published') return refuse('stateConflict');
     return this.changeStatus(current, 'archived');
+  }
+
+  learners(request: FakeRequest) {
+    return this.followers.list(this.path(request), request);
+  }
+
+  give(request: FakeRequest) {
+    return this.followers.give(this.path(request), request);
+  }
+
+  withdraw(request: FakeRequest) {
+    return this.followers.withdraw(this.path(request), request);
   }
 
   /** The path to publish or retire, refused when the caller read an older version. */

@@ -94,6 +94,7 @@ describe('route table', () => {
         'admin/catalog',
         'admin/paths',
         'admin/paths/:id',
+        'admin/paths/:id/learners',
         'admin/courses',
         'admin/courses/new',
         'admin/courses/ai-drafts/:jobId',

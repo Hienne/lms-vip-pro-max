@@ -4,10 +4,14 @@ import { PageQuerySchema, PageSchema } from '../http/page';
 import {
   ChangePathStatusCommandSchema,
   CreatePathCommandSchema,
+  GivePathCommandSchema,
   ManagedPathSchema,
   PathCourseOptionSchema,
+  PathLearnerSchema,
+  PathLearnerStateSchema,
   SavePathCommandSchema,
   TeamPathSchema,
+  WithdrawPathCommandSchema,
 } from './path-admin.schema';
 
 const PATHS = '/api/v1/learning-paths';
@@ -70,5 +74,40 @@ export const pathAdminEndpoints = {
     params: pathParams,
     body: ChangePathStatusCommandSchema,
     response: ManagedPathSchema,
+  }),
+  /**
+   * Followers first, then by name; the filters add up. `assignable` keeps those the path can be given to now, and `q`
+   * matches name and staff code.
+   */
+  learners: defineEndpoint({
+    method: 'get',
+    path: `${PATHS}/{pathId}/learners`,
+    params: pathParams,
+    query: PageQuerySchema.pick({ page: true, size: true }).extend({
+      state: PathLearnerStateSchema.optional(),
+      overdue: z.boolean().optional(),
+      assignable: z.boolean().optional(),
+      q: z.string().max(100).optional(),
+    }),
+    response: PageSchema(PathLearnerSchema),
+  }),
+  /**
+   * All or nobody: `LEARNING-INVALID_REFERENCE` names each person who is not in the Nhóm or cannot study at
+   * `userIds[i]`. Someone withdrawn before goes on with the stages and due dates they had.
+   */
+  give: defineEndpoint({
+    method: 'post',
+    path: `${PATHS}/{pathId}/learners`,
+    params: pathParams,
+    body: GivePathCommandSchema,
+    response: z.object({ given: z.number().int().nonnegative() }),
+  }),
+  /** Only for someone who follows the path; otherwise `CORE-STATE_CONFLICT`. */
+  withdraw: defineEndpoint({
+    method: 'post',
+    path: `${PATHS}/{pathId}/learners/{userId}/withdraw`,
+    params: pathParams.extend({ userId: z.string() }),
+    body: WithdrawPathCommandSchema,
+    response: z.null(),
   }),
 } as const;

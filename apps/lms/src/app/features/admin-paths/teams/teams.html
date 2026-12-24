@@ -37,6 +37,8 @@
           <th scope="col" uiTableCell>Nhóm</th>
           <th scope="col" uiTableCell>Lộ trình</th>
           <th scope="col" uiTableCell nowrap>Trạng thái</th>
+          <th scope="col" uiTableCell numeric>Đang theo</th>
+          <th scope="col" uiTableCell numeric>Quá hạn</th>
           <th scope="col" uiTableCell class="col-actions">Thao tác</th>
         </tr>
       </thead>
@@ -58,6 +60,27 @@
           </td>
           <td uiTableCell nowrap data-label="Trạng thái">
             <app-team-path-status [status]="team.path?.status ?? null" />
+          </td>
+          <td uiTableCell numeric data-label="Đang theo">
+            @if (team.path && team.path.status !== 'draft') {
+            <a
+              [routerLink]="['/admin/paths', team.path.pathId, 'learners']"
+              [attr.aria-label]="'Người học của ' + team.teamName + ': ' + team.path.activeLearners + ' người đang theo'"
+              >{{ team.path.activeLearners }}</a
+            >
+            } @else { <span uiTableSub>–</span> }
+          </td>
+          <td uiTableCell numeric data-label="Quá hạn">
+            @if (team.path && team.path.status !== 'draft') { @if
+            (team.path.overdueLearners) {
+            <a
+              class="path-teams__late"
+              [routerLink]="['/admin/paths', team.path.pathId, 'learners']"
+              [queryParams]="{ overdue: true }"
+              [attr.aria-label]="'Người học quá hạn của ' + team.teamName + ': ' + team.path.overdueLearners"
+              >{{ team.path.overdueLearners }}</a
+            >
+            } @else { 0 } } @else { <span uiTableSub>–</span> }
           </td>
           <td uiTableCell class="col-actions" data-label="Thao tác">
             @if (!team.path || team.path.status === 'archived') {

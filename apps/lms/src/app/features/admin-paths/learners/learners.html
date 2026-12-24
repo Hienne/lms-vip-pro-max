@@ -1,0 +1,210 @@
+@if (store.path$(); as path) {
+<ui-breadcrumb
+  [items]="[
+    { label: 'Lộ trình của nhóm', href: '/admin/paths' },
+    { label: path.name, href: '/admin/paths/' + path.pathId },
+    { label: 'Người học' },
+  ]"
+/>
+<ui-page-header
+  title="Người học"
+  [description]="path.name + ' · ' + path.teamName"
+>
+  @if (store.canGive$()) {
+  <button slot="actions" uiButton variant="primary" (click)="store.startGive()">
+    Giao thêm
+  </button>
+  }
+</ui-page-header>
+
+@if (store.isDraft$()) {
+<ui-empty
+  title="Lộ trình chưa phát hành"
+  description="Sau khi phát hành, người vào nhóm tự nhận lộ trình và hiện ở đây."
+  [headingLevel]="2"
+>
+  <a uiButton [routerLink]="['/admin/paths', path.pathId]">Soạn lộ trình</a>
+</ui-empty>
+} @else {
+<div class="path-learners">
+  <div class="path-learners__filters">
+    <ui-search
+      class="path-learners__search"
+      width="100%"
+      label="Tìm người học"
+      placeholder="Tên hoặc mã cán bộ…"
+      [value]="store.filters$().q"
+      (searched)="store.search($event)"
+    />
+    <select
+      #state
+      uiSelect
+      class="path-learners__state"
+      aria-label="Trạng thái"
+      (change)="store.filterState(state.value)"
+    >
+      @for (option of states; track option.value) {
+      <option
+        [value]="option.value"
+        [selected]="option.value === store.filters$().state"
+      >
+        {{ option.label }}
+      </option>
+      }
+    </select>
+    <label class="path-learners__overdue">
+      <input
+        #overdue
+        type="checkbox"
+        uiCheckbox
+        [checked]="store.filters$().overdueOnly"
+        (change)="store.filterOverdue(overdue.checked)"
+      />
+      Chỉ người quá hạn
+    </label>
+    @if (store.hasFilters$()) {
+    <button uiButton variant="ghost" size="sm" (click)="store.clearFilters()">
+      Xóa bộ lọc
+    </button>
+    }
+  </div>
+
+  @if (store.listError$(); as error) {
+  <ui-error-state
+    title="Không tải được người học"
+    [headingLevel]="2"
+    [message]="error.message"
+    (retry)="store.retryList()"
+  />
+  } @else if (store.isListLoading$()) {
+  <div
+    uiSkeleton
+    variant="block"
+    class="path-learners__placeholder"
+    role="status"
+    aria-label="Đang tải người học"
+  ></div>
+  } @else {
+  <p class="path-learners__count" role="status">{{ store.total$() }} người</p>
+  <ui-data-table
+    caption="Người học của lộ trình"
+    [columns]="columns"
+    [rows]="store.rows$()"
+    [total]="store.total$()"
+    [page]="store.page$()"
+    [pageSize]="store.pageSize$()"
+    (pageChange)="store.goToPage($event)"
+    (pageSizeChange)="store.changePageSize($event)"
+  >
+    <ui-empty
+      slot="empty"
+      variant="inline"
+      [title]="
+        store.hasFilters$()
+          ? 'Không có người học phù hợp bộ lọc'
+          : 'Nhóm chưa có ai trong lộ trình'
+      "
+    />
+    <ng-template uiDataTableCell="fullName" [of]="store.rows$()" let-row>
+      <span uiTablePrimary>{{ row.fullName }}</span>
+    </ng-template>
+    <ng-template
+      uiDataTableCell="currentStageName"
+      [of]="store.rows$()"
+      let-row
+    >
+      {{ row.currentStageName ?? '—' }} @if (row.openingSoon) {
+      <span class="path-learners__soon"
+        >Chặng tiếp theo sẽ mở trong ít phút</span
+      >
+      }
+    </ng-template>
+    <ng-template uiDataTableCell="dueAt" [of]="store.rows$()" let-row>
+      <span [class.path-learners__late]="row.overdue"
+        >{{ row.dueAt | fmtDate }}</span
+      >
+    </ng-template>
+    <ng-template uiDataTableCell="state" [of]="store.rows$()" let-row>
+      <app-path-learner-state [state]="row.state" [overdue]="row.overdue" />
+    </ng-template>
+    <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
+      @if (row.state === 'active') {
+      <button
+        uiButton
+        size="sm"
+        [attr.aria-label]="'Thu hồi lộ trình của ' + row.fullName"
+        (click)="store.startWithdraw(row)"
+      >
+        Thu hồi
+      </button>
+      } @else { — }
+    </ng-template>
+  </ui-data-table>
+  }
+</div>
+} } @else if (store.isNotFound$()) {
+<ui-empty
+  title="Không tìm thấy lộ trình"
+  description="Lộ trình không tồn tại hoặc không thuộc nhóm nào."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" routerLink="/admin/paths">Về danh sách nhóm</a>
+</ui-empty>
+} @else if (store.loadError$(); as error) {
+<ui-error-state
+  title="Không mở được lộ trình"
+  [headingLevel]="1"
+  [message]="error.message"
+  [retryable]="error.kind !== 'forbidden'"
+  (retry)="store.retry()"
+/>
+} @else {
+<div
+  uiSkeleton
+  variant="block"
+  class="path-learners__placeholder"
+  role="status"
+  aria-label="Đang tải lộ trình"
+></div>
+}
+
+<ng-template
+  [uiDrawer]="store.giving$()"
+  uiDrawerTitle="Giao thêm người học"
+  [uiDrawerFooter]="giveFooter"
+  [uiDrawerBusy]="store.isGiving$()"
+  uiDrawerBusyLabel="Đang giao…"
+  (uiDrawerDismiss)="store.cancelGive()"
+>
+  <app-give-path-form />
+</ng-template>
+<ng-template #giveFooter let-close="close">
+  <ui-form-actions
+    formId="give-path-form"
+    submitLabel="Giao lộ trình"
+    cancelLabel="Hủy"
+    [saving]="store.isGiving$()"
+    (cancel)="close()"
+  />
+</ng-template>
+
+<ng-template
+  [uiDrawer]="!!store.withdrawing$()"
+  uiDrawerVariant="dialog"
+  [uiDrawerTitle]="'Thu hồi lộ trình của ' + (store.withdrawing$()?.fullName ?? '')"
+  [uiDrawerFooter]="withdrawFooter"
+  [uiDrawerBusy]="store.isWithdrawing$()"
+  uiDrawerBusyLabel="Đang thu hồi…"
+  (uiDrawerDismiss)="store.cancelWithdraw()"
+>
+  <app-withdraw-path-form />
+</ng-template>
+<ng-template #withdrawFooter let-close="close">
+  <ui-form-actions
+    formId="withdraw-path-form"
+    submitLabel="Thu hồi"
+    cancelLabel="Hủy"
+    [saving]="store.isWithdrawing$()"
+    (cancel)="close()"
+  />
+</ng-template>

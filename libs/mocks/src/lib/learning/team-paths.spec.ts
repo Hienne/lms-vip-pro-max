@@ -98,6 +98,36 @@ describe('the paths of the Nhóm in the mock backend', () => {
     expect(code(search('hocvien'))).toBe('CORE-ACCESS_DENIED');
   });
 
+  it('filters and pages the people of a path, gives it and takes it back', () => {
+    const learners = (query: Record<string, string>) =>
+      e.learners.response.parse(
+        call(e.learners, 'quantri', { pathId: '101' }, undefined, query).body
+          .data,
+      );
+    expect(learners({ size: '5', page: '2' })).toMatchObject({
+      totalElements: 12,
+      items: [{ userId: '100011' }, { userId: '100012' }],
+    });
+    expect(learners({ state: 'active', overdue: 'true' }).items).toMatchObject([
+      { userId: '100001' },
+    ]);
+
+    const withdraw = (userId: string) =>
+      call(
+        e.withdraw,
+        'quantri',
+        { pathId: '101', userId },
+        { reason: 'Nhầm' },
+      );
+    expect(e.withdraw.response.parse(withdraw('100001').body.data)).toBeNull();
+    expect(code(withdraw('100001'))).toBe('CORE-STATE_CONFLICT');
+    const give = (user: string) =>
+      call(e.give, user, { pathId: '101' }, { userIds: ['100001', '100002'] });
+    expect(give('quantri').body.data).toEqual({ given: 1 });
+    expect(give('quantri').body.data).toEqual({ given: 0 });
+    expect(code(give('hocvien'))).toBe('CORE-ACCESS_DENIED');
+  });
+
   it('answers every publishing problem at its stage or course, then publishes and retires', () => {
     const publish = (expectedVersion: number) =>
       call(e.publish, 'quantri', { pathId: '102' }, { expectedVersion });

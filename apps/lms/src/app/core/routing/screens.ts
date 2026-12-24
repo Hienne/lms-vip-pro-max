@@ -247,6 +247,15 @@ export const SCREEN_TABLE = {
               (m) => m.PathEditor,
             ),
         },
+        {
+          path: 'admin/paths/:id/learners',
+          title: 'Người học của lộ trình',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/learners/learners').then(
+              (m) => m.PathLearners,
+            ),
+        },
       ],
     },
     COURSE_MANAGEMENT: {

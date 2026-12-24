@@ -106,6 +106,20 @@ describe('PathTeams', () => {
     expect(button('Tạo lộ trình', row('Nhóm BA&QC Tiền gửi'))).toBeUndefined();
   });
 
+  it('counts learners and late learners, and links to them', async () => {
+    await open('/admin/paths');
+    const links = Array.from(
+      row('Nhóm BA&QC CIF').querySelectorAll('a[href*=learners]'),
+    );
+    expect(links.map((a) => [text(a), a.getAttribute('href')])).toEqual([
+      ['2', '/admin/paths/101/learners'],
+      ['1', '/admin/paths/101/learners?overdue=true'],
+    ]);
+    expect(
+      row('Nhóm BA&QC Tiền gửi').querySelector('a[href*=learners]'),
+    ).toBeNull();
+  });
+
   it('creates a draft named after the Nhóm and opens it', async () => {
     await open('/admin/paths');
     button('Tạo lộ trình', row('Ban Giám đốc'))?.click();
@@ -139,7 +153,15 @@ describe('PathTeams', () => {
 
   it('opens the draft of the only Nhóm straight away', async () => {
     teams(
-      team({ path: { pathId: 102, name: 'BA Tiền gửi', status: 'draft' } }),
+      team({
+        path: {
+          pathId: 102,
+          name: 'BA Tiền gửi',
+          status: 'draft',
+          activeLearners: 0,
+          overdueLearners: 0,
+        },
+      }),
     );
     await open('/admin/paths');
     await vi.waitFor(() =>

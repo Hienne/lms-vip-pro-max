@@ -12,7 +12,11 @@
       @if (isDirty()) { Có thay đổi chưa lưu }
     </span>
     <app-team-path-status [status]="path.status" />
-    @if (store.isEditable$()) {
+    @if (path.status !== 'draft') {
+    <a uiButton [routerLink]="['/admin/paths', path.pathId, 'learners']"
+      >Người học</a
+    >
+    } @if (store.isEditable$()) {
     <button
       uiButton
       type="submit"

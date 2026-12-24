@@ -18,6 +18,19 @@ describe('pathAdminEndpoints', () => {
       ['save', 'put', '/api/v1/learning-paths/{pathId}', undefined],
       ['publish', 'post', '/api/v1/learning-paths/{pathId}/publish', undefined],
       ['archive', 'post', '/api/v1/learning-paths/{pathId}/archive', undefined],
+      [
+        'learners',
+        'get',
+        '/api/v1/learning-paths/{pathId}/learners',
+        undefined,
+      ],
+      ['give', 'post', '/api/v1/learning-paths/{pathId}/learners', undefined],
+      [
+        'withdraw',
+        'post',
+        '/api/v1/learning-paths/{pathId}/learners/{userId}/withdraw',
+        undefined,
+      ],
     ]);
   });
 
@@ -26,6 +39,9 @@ describe('pathAdminEndpoints', () => {
     expect(e.path.response.parse(captured.path)).toEqual(captured.path);
     expect(e.courses.response.parse(captured.courses)).toEqual(
       captured.courses,
+    );
+    expect(e.learners.response.parse(captured.learners)).toEqual(
+      captured.learners,
     );
   });
 

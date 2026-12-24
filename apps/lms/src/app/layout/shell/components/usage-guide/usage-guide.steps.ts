@@ -329,6 +329,10 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
       'Thêm khóa và phát hành',
       'Bấm Thêm khóa trong từng chặng, chọn khóa bắt buộc hay tự chọn, rồi bấm Phát hành. Chỗ nào chưa đạt sẽ có lý do ghi ngay tại chặng hoặc khóa đó.',
     ],
+    [
+      'Theo dõi người học',
+      'Mở Người học để xem chặng, tiến độ và hạn của từng người, lọc người quá hạn. Bấm Giao thêm để giao cho người đã ở trong nhóm, hoặc Thu hồi kèm lý do khi giao nhầm.',
+    ],
   ]),
   ...screen('/admin/questions', 'QUESTION_BANK', [
     [

@@ -1,6 +1,8 @@
 /**
- * Responses captured from the local backend on 2026-12-24: two rows of the list as `quantri.ban` reads it, and, as the
- * instructor of the team reads them, a published path with a course paused since and a page of the course search. Recapture them from the local stack when the backend's views change.
+ * Responses captured from the local backend on 2026-12-25: two rows of the list as `quantri.ban` reads it, and, as the
+ * instructor of the team reads them, a published path with a course paused since, a page of the course search and the
+ * first people of a path, one of them between two stages. Recapture them from the local stack when the backend's views
+ * change.
  */
 export const capturedPathAdmin = {
   teams: [
@@ -16,7 +18,13 @@ export const capturedPathAdmin = {
       teamName: 'Nhóm BA&QC Tiền gửi',
       orgId: 1,
       orgName: 'Ban Quản lý và phát triển Core Banking',
-      path: { pathId: 2, name: 'BA Tiền gửi', status: 'draft' },
+      path: {
+        pathId: 2,
+        name: 'BA Tiền gửi',
+        status: 'published',
+        activeLearners: 3,
+        overdueLearners: 1,
+      },
     },
   ],
   path: {
@@ -94,5 +102,61 @@ export const capturedPathAdmin = {
     size: 2,
     totalElements: 6,
     totalPages: 3,
+  },
+  learners: {
+    items: [
+      {
+        userId: '000004',
+        fullName: 'Học viên tiền gửi Demo',
+        state: 'active',
+        currentStageName: 'Tuần đầu',
+        requiredDone: 0,
+        requiredTotal: 3,
+        dueAt: '2026-12-22T16:59:59Z',
+        openingSoon: false,
+        overdue: true,
+        endReason: null,
+      },
+      {
+        userId: '100001',
+        fullName: 'Nguyễn Thị Ánh',
+        state: 'active',
+        currentStageName: 'Tuần đầu',
+        requiredDone: 2,
+        requiredTotal: 3,
+        dueAt: '2026-12-22T16:59:59Z',
+        openingSoon: true,
+        overdue: false,
+        endReason: null,
+      },
+      {
+        userId: '100002',
+        fullName: 'Trần Văn Bình',
+        state: 'active',
+        currentStageName: 'Tuần đầu',
+        requiredDone: 0,
+        requiredTotal: 3,
+        dueAt: '2027-01-01T16:59:59Z',
+        openingSoon: false,
+        overdue: false,
+        endReason: null,
+      },
+      {
+        userId: '100007',
+        fullName: 'Bùi Ngọc Mai',
+        state: 'existing',
+        currentStageName: null,
+        requiredDone: 0,
+        requiredTotal: 3,
+        dueAt: null,
+        openingSoon: false,
+        overdue: false,
+        endReason: null,
+      },
+    ],
+    page: 0,
+    size: 4,
+    totalElements: 13,
+    totalPages: 4,
   },
 } as const;

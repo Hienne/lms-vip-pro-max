@@ -1301,6 +1301,16 @@ export const MIGRATION_ENTRIES = [
       'Không có trong mockup: soạn tên, mô tả, các chặng và khóa của lộ trình một nhóm, lưu cả cây trong một lần, phát hành và ngừng dùng.',
   },
   {
+    id: 'route-admin-paths-id-learners',
+    kind: 'route',
+    mockupSource: null,
+    target: 'admin/paths/:id/learners',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: chặng, tiến độ, hạn và trạng thái của từng người; giao thêm cho người trong nhóm và thu hồi kèm lý do.',
+  },
+  {
     id: 'route-admin-catalog',
     kind: 'route',
     mockupSource: 'src/pages/admin-content.js · adminCatalog',

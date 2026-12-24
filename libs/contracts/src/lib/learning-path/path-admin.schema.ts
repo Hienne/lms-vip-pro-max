@@ -7,6 +7,8 @@ export const PATH_LIMITS = {
   stages: 50,
   stageCourses: 50,
   stageDays: 365,
+  givenLearners: 100,
+  withdrawReason: 500,
 } as const;
 
 export const TeamPathStatusSchema = z.enum(['draft', 'published', 'archived']);
@@ -24,10 +26,43 @@ export const TeamPathSchema = z.object({
       pathId: z.number().int(),
       name: z.string(),
       status: TeamPathStatusSchema,
+      /** People who follow the path now. */
+      activeLearners: z.number().int().nonnegative(),
+      /** Those among them with a stage past its due date. */
+      overdueLearners: z.number().int().nonnegative(),
     })
     .nullable(),
 });
 export type TeamPath = z.infer<typeof TeamPathSchema>;
+
+/** `existing` was in the Nhóm when the path was published and has no obligation. */
+export const PathLearnerStateSchema = z.enum([
+  'existing',
+  'active',
+  'completed',
+  'left',
+  'withdrawn',
+]);
+export type PathLearnerState = z.infer<typeof PathLearnerStateSchema>;
+
+/** One person of a path, with the figures they see on their own map. */
+export const PathLearnerSchema = z.object({
+  userId: z.string(),
+  fullName: z.string(),
+  state: PathLearnerStateSchema,
+  /** Null when every stage is done, or when the person does not follow the path. */
+  currentStageName: z.string().nullable(),
+  requiredDone: z.number().int().nonnegative(),
+  requiredTotal: z.number().int().nonnegative(),
+  /** Of the current stage; null without a deadline or before the stage opens. */
+  dueAt: z.string().nullable(),
+  /** The open stage is done and the server opens the next one within minutes, as the learner's map says. */
+  openingSoon: z.boolean(),
+  overdue: z.boolean(),
+  /** Why the path ended, such as the reason of a withdrawal. */
+  endReason: z.string().nullable(),
+});
+export type PathLearner = z.infer<typeof PathLearnerSchema>;
 
 /** Why a course cannot be assigned; a path keeps a course that got one after it was added. */
 export const PathCourseIssueSchema = z.enum([
@@ -122,4 +157,14 @@ export type SavePathCommand = z.infer<typeof SavePathCommandSchema>;
 /** Publishing and retiring act on the version that was read. */
 export const ChangePathStatusCommandSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
+});
+
+/** People of the Nhóm to give the path to; those who follow or finished it stay as they are. */
+export const GivePathCommandSchema = z.object({
+  userIds: z.array(z.string().min(1)).min(1).max(PATH_LIMITS.givenLearners),
+});
+export type GivePathCommand = z.infer<typeof GivePathCommandSchema>;
+
+export const WithdrawPathCommandSchema = z.object({
+  reason: z.string().trim().min(1).max(PATH_LIMITS.withdrawReason),
 });
