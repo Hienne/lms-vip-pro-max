@@ -18,7 +18,14 @@ export const LEARNER_STATE_VIEW: Readonly<Record<State, StateView>> = {
 
 const OVERDUE: StateView = { label: 'Quá hạn', icon: 'clock', tone: 'danger' };
 
-/** What one person has to do with the path; a late follower reads "Quá hạn". */
+/** The open stage is done and the server opens the next one within minutes. */
+const OPENING_SOON: StateView = {
+  label: 'Sắp mở chặng tiếp',
+  icon: 'play',
+  tone: 'info',
+};
+
+/** What one person has to do with the path; a late follower reads "Quá hạn", one between two stages "Sắp mở chặng tiếp". */
 @Component({
   selector: 'app-path-learner-state',
   imports: [Badge, Icon],
@@ -29,8 +36,10 @@ const OVERDUE: StateView = { label: 'Quá hạn', icon: 'clock', tone: 'danger' 
 export class PathLearnerState {
   readonly state = input.required<State>();
   readonly overdue = input(false, { transform: booleanAttribute });
+  readonly openingSoon = input(false, { transform: booleanAttribute });
 
-  protected readonly view = computed(() =>
-    this.overdue() ? OVERDUE : LEARNER_STATE_VIEW[this.state()],
-  );
+  protected readonly view = computed(() => {
+    if (this.overdue()) return OVERDUE;
+    return this.openingSoon() ? OPENING_SOON : LEARNER_STATE_VIEW[this.state()];
+  });
 }

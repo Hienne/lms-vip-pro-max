@@ -5,6 +5,8 @@
 }
 
 .path-teams {
+  @include ui.stack(4);
+
   &__placeholder {
     min-height: 18rem;
   }

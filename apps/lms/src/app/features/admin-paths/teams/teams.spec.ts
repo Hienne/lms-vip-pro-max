@@ -151,6 +151,29 @@ describe('PathTeams', () => {
     );
   });
 
+  it('names the units, one table each, only when the Nhóm belong to several', async () => {
+    const titles = () =>
+      Array.from(el.querySelectorAll('ui-section-card h2')).map((h) => text(h));
+    await open('/admin/paths');
+    expect(titles()).toEqual(['Nhóm bạn quản lý']);
+
+    teams(
+      team(),
+      team({ teamId: 8, teamName: 'Nhóm Thẻ', orgId: 2, orgName: 'Ban Thẻ' }),
+    );
+    await harness.navigateByUrl('/paths');
+    await harness.navigateByUrl('/admin/paths');
+    await settle();
+    expect(titles()).toEqual([
+      'Ban Quản lý và phát triển Core Banking',
+      'Ban Thẻ',
+    ]);
+    expect(row('Nhóm Thẻ').closest('ui-section-card')?.textContent).toContain(
+      'Ban Thẻ',
+    );
+    expect(text(row('Nhóm Thẻ').querySelector('td'))).toBe('Nhóm Thẻ');
+  });
+
   it('opens the draft of the only Nhóm straight away', async () => {
     teams(
       team({

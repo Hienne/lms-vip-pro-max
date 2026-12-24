@@ -110,11 +110,10 @@ describe('PathLearners', () => {
     expect(late).toContain('3/9 khóa bắt buộc');
     expect(late).toContain('20/12/2026');
     expect(late).toContain('Quá hạn');
-    expect(late).not.toContain('sẽ mở trong ít phút');
-    expect(text(row('Trần Văn Bình'))).toContain('Đang theo');
-    expect(text(row('Trần Văn Bình'))).toContain(
-      'Chặng tiếp theo sẽ mở trong ít phút',
-    );
+    const cell = (name: string, label: string) =>
+      text(row(name).querySelector(`td[data-label="${label}"]`));
+    expect(cell('Trần Văn Bình', 'Chặng đang học')).toBe('Nền tảng CIF');
+    expect(cell('Trần Văn Bình', 'Trạng thái')).toBe('Sắp mở chặng tiếp');
     expect(text(row('Lê Minh Châu'))).toContain('Đã xong');
     expect(text(row('Đỗ Hoàng Long'))).toContain('Có mặt từ trước');
     expect(row('Đỗ Hoàng Long').querySelector('button')).toBeNull();

@@ -113,11 +113,7 @@
       [of]="store.rows$()"
       let-row
     >
-      {{ row.currentStageName ?? '—' }} @if (row.openingSoon) {
-      <span class="path-learners__soon"
-        >Chặng tiếp theo sẽ mở trong ít phút</span
-      >
-      }
+      {{ row.currentStageName ?? '—' }}
     </ng-template>
     <ng-template uiDataTableCell="dueAt" [of]="store.rows$()" let-row>
       <span [class.path-learners__late]="row.overdue"
@@ -125,7 +121,11 @@
       >
     </ng-template>
     <ng-template uiDataTableCell="state" [of]="store.rows$()" let-row>
-      <app-path-learner-state [state]="row.state" [overdue]="row.overdue" />
+      <app-path-learner-state
+        [state]="row.state"
+        [overdue]="row.overdue"
+        [openingSoon]="row.openingSoon"
+      />
     </ng-template>
     <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
       @if (row.state === 'active') {

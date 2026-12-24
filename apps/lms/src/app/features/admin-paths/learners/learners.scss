@@ -32,11 +32,6 @@
     margin: 0;
   }
 
-  &__soon {
-    @include ui.text(sm, muted);
-    display: block;
-  }
-
   &__late {
     color: ui.color(danger);
   }

@@ -7,7 +7,11 @@ import {
   untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { pathAdminEndpoints, type CreatePathCommand } from '@lms/contracts';
+import {
+  pathAdminEndpoints,
+  type CreatePathCommand,
+  type TeamPath,
+} from '@lms/contracts';
 import { serverData } from '../../../../core/data-access/server-data';
 import { serverMutation } from '../../../../core/data-access/server-mutation';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
@@ -48,10 +52,18 @@ export class PathTeamsStore {
 
   readonly teams$ = computed(() => this.data.value() ?? []);
   readonly isEmpty$ = computed(() => this.data.value()?.length === 0);
-  /** The unit is worth naming only when the caller manages Nhóm of several. */
-  readonly showsOrg$ = computed(
-    () => new Set(this.teams$().map((team) => team.orgId)).size > 1,
-  );
+  /** The Nhóm by unit, in the server's order. The unit is named only when the caller manages Nhóm of several. */
+  readonly units$ = computed(() => {
+    const units = new Map<number, TeamPath[]>();
+    for (const team of this.teams$()) {
+      units.set(team.orgId, [...(units.get(team.orgId) ?? []), team]);
+    }
+    return Array.from(units, ([orgId, teams]) => ({
+      orgId,
+      title: units.size > 1 ? teams[0].orgName : 'Nhóm bạn quản lý',
+      teams,
+    }));
+  });
   /** Stays true while the only path opens, so the list never flashes. */
   readonly isLoading$ = computed(
     () => this.data.isLoading() || this.onlyPathId() !== undefined,

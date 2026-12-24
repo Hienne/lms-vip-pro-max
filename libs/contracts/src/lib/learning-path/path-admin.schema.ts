@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BackendDateTimeSchema } from '../http/datetime';
 import { FieldErrorSchema } from '../http/envelope';
 
 /** The server's bounds on a path and its stages. */
@@ -56,7 +57,7 @@ export const PathLearnerSchema = z.object({
   requiredDone: z.number().int().nonnegative(),
   requiredTotal: z.number().int().nonnegative(),
   /** Of the current stage; null without a deadline or before the stage opens. */
-  dueAt: z.string().nullable(),
+  dueAt: BackendDateTimeSchema.nullable(),
   /** The open stage is done and the server opens the next one within minutes, as the learner's map says. */
   openingSoon: z.boolean(),
   overdue: z.boolean(),

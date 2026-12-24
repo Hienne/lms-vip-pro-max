@@ -49,6 +49,20 @@ describe('pathAdminEndpoints', () => {
     );
   });
 
+  it('refuses a due date that is not a timestamp', () => {
+    const [learner] = captured.learners.items;
+    const answer = (dueAt: string) => ({
+      ...captured.learners,
+      items: [{ ...learner, dueAt }],
+    });
+    const accepts = (dueAt: string) =>
+      e.learners.response.safeParse(answer(dueAt)).success;
+    expect(['2026-12-22T16:59:59Z', '22/12/2026'].map(accepts)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('holds a stage to the limits of the server', () => {
     const save = (dueDays: number | null) =>
       e.save.body.safeParse({
