@@ -7,12 +7,14 @@ import {
   required,
   validate,
 } from '@angular/forms/signals';
+import { RouterLink } from '@angular/router';
 import {
   ASSIGNMENT_LIMITS,
   type AssignmentDetail as Detail,
 } from '@lms/contracts';
 import {
   Alert,
+  AlertAction,
   Input,
   Select,
   SectionCard,
@@ -37,12 +39,14 @@ import { AssignmentsStore } from '../../data-access/assignments.store';
 
 /**
  * One assignment: its terms, the targets it was made for and the learners they resolved to. A
- * learner's obligation can be revoked with a reason; enrolment, progress and scores stay.
+ * learner's obligation can be revoked with a reason; enrolment, progress and scores stay. An
+ * assignment made by a learning path only shows, with each learner's own due date.
  */
 @Component({
   selector: 'app-assignment-detail',
   imports: [
     Alert,
+    AlertAction,
     Input,
     Select,
     SectionCard,
@@ -56,6 +60,7 @@ import { AssignmentsStore } from '../../data-access/assignments.store';
     FmtDatetimePipe,
     FormField,
     FormRoot,
+    RouterLink,
     Spinner,
     Textarea,
   ],
@@ -77,6 +82,11 @@ export class AssignmentDetail {
       .find((c) => c.courseId === detail?.assignment.courseId);
     return course ? `${course.code} · ${course.title}` : '';
   });
+
+  /** The path that made the assignment: the drawer is then read-only. */
+  protected readonly pathId = computed(
+    () => this.store.detail$()?.assignment.pathId ?? null,
+  );
 
   /** Active learners first, then by name. */
   protected readonly recipients = computed(() => {
@@ -109,6 +119,7 @@ export class AssignmentDetail {
   );
 
   protected readonly assignedBy = computed(() => {
+    if (this.pathId()) return 'Tự động theo lộ trình';
     const id = this.store.detail$()?.assignment.assignedBy;
     return id ? (this.store.names$().get(id) ?? id) : '—';
   });
