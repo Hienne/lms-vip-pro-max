@@ -555,8 +555,13 @@ security boundary on every list, detail, media download and mutation.
 | Community                                                          | Supplied community function                                  | Membership/dynamic grants and response capabilities; not inferred from a learner role.                                    |
 | Saved                                                              | Corresponding learner function **and** served integration    | Still no Java endpoint; direct routes are closed with mock API disabled.                                                  |
 | Certificates                                                       | `LEARNING_PROGRESS`                                          | Own completed enrollment cycle only; any other id answers `LEARNING-NOT_FOUND`. No download: the browser prints it.       |
+| Learning paths                                                     | `COURSE_LEARNING`                                            | Published paths of the learner's own unit; any other id answers `LEARNING-NOT_FOUND`. Read-only: no enrolment is created. |
 
-Secondary aliases: catalog/saved -> COURSE_LEARNING; leaderboard/certificates ->
+Learning paths (`learningPathEndpoints`, `/paths` and `/paths/:id`): stage and course states, counts, the next
+course and the reason a course cannot be opened all come from the server, and the screen only words them.
+Mock data is a fixed answer per learner (`learningPathFixtures`), never a second copy of the rules.
+
+Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import
 -> COURSE_MANAGEMENT; admin overview -> USER_MANAGEMENT. Aliases do not add sidebar
 items. Normal profile and notifications remain available to signed-in users.

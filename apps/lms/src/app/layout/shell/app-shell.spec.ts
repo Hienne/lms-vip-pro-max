@@ -268,6 +268,7 @@ describe('AppShell', () => {
       );
     expect(hrefsOf('learn')).toEqual([
       '/learn',
+      '/paths',
       '/catalog',
       '/progress',
       '/quiz',

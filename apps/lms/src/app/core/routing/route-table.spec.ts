@@ -68,6 +68,8 @@ describe('route table', () => {
         'scorm',
         'scorm/:id',
         'catalog',
+        'paths',
+        'paths/:id',
         'course/:id',
         'lesson/:courseId/:lessonId',
         'quiz',

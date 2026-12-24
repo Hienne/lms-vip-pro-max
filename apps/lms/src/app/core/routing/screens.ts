@@ -9,6 +9,7 @@ import {
   flashcardEndpoints,
   assessmentReportEndpoints,
   certificateEndpoints,
+  learningPathEndpoints,
   personalEndpoints,
   type AnyEndpoint,
   type FunctionCode,
@@ -688,6 +689,24 @@ export const SCREEN_TABLE = {
         import('../../features/learning/catalog/catalog').then(
           (m) => m.Catalog,
         ),
+    },
+    {
+      path: 'paths',
+      access: 'COURSE_LEARNING',
+      title: 'Lộ trình học',
+      mockupPage: 'paths',
+      requires: [learningPathEndpoints.paths],
+      load: () =>
+        import('../../features/learning/paths/paths').then((m) => m.Paths),
+    },
+    {
+      path: 'paths/:id',
+      access: 'COURSE_LEARNING',
+      title: 'Lộ trình học',
+      mockupPage: 'paths',
+      requires: [learningPathEndpoints.path],
+      load: () =>
+        import('../../features/learning/path/path').then((m) => m.Path),
     },
     {
       path: 'leaderboard',

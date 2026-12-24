@@ -1,0 +1,46 @@
+<ui-page-header
+  title="Lộ trình học"
+  description="Các khóa cần học theo vị trí, chia thành từng chặng."
+/>
+
+@if (store.error$(); as error) {
+<ui-error-state
+  title="Không tải được lộ trình học"
+  [headingLevel]="2"
+  [message]="error.message"
+  [retryable]="error.kind !== 'forbidden'"
+  (retry)="store.retry()"
+/>
+} @else if (store.isLoading$()) {
+<div
+  uiSkeleton
+  variant="block"
+  class="paths__placeholder"
+  role="status"
+  aria-label="Đang tải lộ trình học"
+></div>
+} @else if (store.isEmpty$()) {
+<ui-empty
+  title="Đơn vị của bạn chưa có lộ trình học"
+  description="Bạn vẫn có thể chọn khóa trong danh mục."
+  [headingLevel]="2"
+>
+  <a uiButton variant="primary" routerLink="/catalog">Xem danh mục khóa học</a>
+</ui-empty>
+} @else {
+<ui-section-card title="Lộ trình của đơn vị" flush>
+  <ul uiList>
+    @for (row of store.rows$(); track row.id) {
+    <li>
+      <ui-list-row
+        icon="route"
+        [title]="row.name"
+        [subtitle]="row.note"
+        [link]="row.link"
+        chevron
+      />
+    </li>
+    }
+  </ul>
+</ui-section-card>
+}
