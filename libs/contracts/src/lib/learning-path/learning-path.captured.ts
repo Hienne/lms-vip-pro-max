@@ -2,6 +2,9 @@
  * Responses captured from the local backend on 2026-12-24, after loading and publishing the "Người mới" path on the
  * demo data (with FE-DEMO-C6 published locally). `list` and `learning` are `hocvien`, who completed one course and
  * is in the middle of another; `fresh` is a learner with no enrolment, for whom mandatory courses await assignment.
+ * `own` was captured on 2026-12-25: a member who joined a Nhóm after its path was published, with stage 1 opened. The
+ * fields that came with it (`own`, `openedAt`, `dueAt`, `overdue`) were added to the older answers by hand, and so was
+ * `openingSoon`, which came with `betweenStages`: the same path once stage 1 is done, before the next run of the task.
  * Recapture them from the local stack (`docs/conventions/workspace.md`, "Run against a local backend") when the
  * backend's views change.
  */
@@ -15,6 +18,7 @@ export const capturedLearningPaths = {
       requiredDone: 1,
       requiredTotal: 4,
       currentStageName: 'Làm quen với Ban',
+      own: false,
     },
   ],
   learning: {
@@ -26,6 +30,7 @@ export const capturedLearningPaths = {
     requiredDone: 1,
     requiredTotal: 4,
     nextCourseId: 6,
+    own: false,
     stages: [
       {
         stageId: 9,
@@ -36,6 +41,10 @@ export const capturedLearningPaths = {
         requiredDone: 1,
         requiredTotal: 2,
         remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 4,
@@ -68,6 +77,10 @@ export const capturedLearningPaths = {
         requiredDone: 0,
         requiredTotal: 1,
         remainingToUnlock: 1,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 1,
@@ -90,6 +103,10 @@ export const capturedLearningPaths = {
         requiredDone: 0,
         requiredTotal: 1,
         remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 2,
@@ -124,6 +141,7 @@ export const capturedLearningPaths = {
     requiredDone: 0,
     requiredTotal: 4,
     nextCourseId: 6,
+    own: false,
     stages: [
       {
         stageId: 9,
@@ -134,6 +152,10 @@ export const capturedLearningPaths = {
         requiredDone: 0,
         requiredTotal: 2,
         remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 4,
@@ -166,6 +188,10 @@ export const capturedLearningPaths = {
         requiredDone: 0,
         requiredTotal: 1,
         remainingToUnlock: 2,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 1,
@@ -188,6 +214,10 @@ export const capturedLearningPaths = {
         requiredDone: 0,
         requiredTotal: 1,
         remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
         courses: [
           {
             courseId: 2,
@@ -208,6 +238,182 @@ export const capturedLearningPaths = {
             completedAt: null,
             action: null,
             blockedReason: 'awaiting_assignment',
+          },
+        ],
+      },
+    ],
+  },
+  own: {
+    pathId: 2,
+    name: 'Tích hợp: 60 ngày đầu',
+    description: 'Lộ trình của nhóm.',
+    audience: null,
+    state: 'not_started',
+    requiredDone: 0,
+    requiredTotal: 2,
+    nextCourseId: 1,
+    own: true,
+    stages: [
+      {
+        stageId: 4,
+        name: 'Nền tảng',
+        description: null,
+        dueDays: 7,
+        state: 'open',
+        requiredDone: 0,
+        requiredTotal: 1,
+        remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: '2026-12-24T18:11:28.142678Z',
+        dueAt: '2027-01-01T16:59:59Z',
+        overdue: false,
+        courses: [
+          {
+            courseId: 1,
+            title: 'Tổng quan hệ thống Core Banking',
+            required: true,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: 'study',
+            blockedReason: null,
+          },
+          {
+            courseId: 3,
+            title: 'Vận hành cuối ngày EOD/COB',
+            required: false,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: 'study',
+            blockedReason: null,
+          },
+        ],
+      },
+      {
+        stageId: 5,
+        name: 'Kết nối',
+        description: null,
+        dueDays: 14,
+        state: 'locked',
+        requiredDone: 0,
+        requiredTotal: 1,
+        remainingToUnlock: 1,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
+        courses: [
+          {
+            courseId: 2,
+            title: 'Quy trình quản lý thay đổi',
+            required: true,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: null,
+            blockedReason: 'awaiting_assignment',
+          },
+        ],
+      },
+    ],
+  },
+  betweenStages: {
+    pathId: 2,
+    name: 'Tích hợp: 60 ngày đầu',
+    description: 'Lộ trình của nhóm.',
+    audience: null,
+    state: 'in_progress',
+    requiredDone: 1,
+    requiredTotal: 3,
+    nextCourseId: 3,
+    own: true,
+    stages: [
+      {
+        stageId: 4,
+        name: 'Nền tảng',
+        description: null,
+        dueDays: 7,
+        state: 'open',
+        requiredDone: 1,
+        requiredTotal: 1,
+        remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: '2026-12-24T18:33:34.842450Z',
+        dueAt: '2027-01-01T16:59:59Z',
+        overdue: false,
+        courses: [
+          {
+            courseId: 2,
+            title: 'Quy trình quản lý thay đổi',
+            required: true,
+            state: 'completed',
+            progressPercent: 100,
+            completedAt: '2026-12-24T18:34:01.457850Z',
+            action: 'study',
+            blockedReason: null,
+          },
+          {
+            courseId: 3,
+            title: 'Vận hành cuối ngày EOD/COB',
+            required: false,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: 'study',
+            blockedReason: null,
+          },
+        ],
+      },
+      {
+        stageId: 5,
+        name: 'Kết nối',
+        description: null,
+        dueDays: 14,
+        state: 'locked',
+        requiredDone: 0,
+        requiredTotal: 1,
+        remainingToUnlock: null,
+        openingSoon: true,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
+        courses: [
+          {
+            courseId: 1,
+            title: 'Tổng quan hệ thống Core Banking',
+            required: true,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: null,
+            blockedReason: 'awaiting_assignment',
+          },
+        ],
+      },
+      {
+        stageId: 6,
+        name: 'Vận hành',
+        description: null,
+        dueDays: null,
+        state: 'locked',
+        requiredDone: 0,
+        requiredTotal: 1,
+        remainingToUnlock: null,
+        openingSoon: false,
+        openedAt: null,
+        dueAt: null,
+        overdue: false,
+        courses: [
+          {
+            courseId: 5,
+            title: 'Phân hệ tiền gửi',
+            required: true,
+            state: 'not_started',
+            progressPercent: null,
+            completedAt: null,
+            action: 'enroll',
+            blockedReason: null,
           },
         ],
       },

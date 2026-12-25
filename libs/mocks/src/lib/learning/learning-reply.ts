@@ -1,3 +1,4 @@
+import type { FieldError } from '@lms/contracts';
 import {
   backendRefusal,
   BACKEND_RESPONSES,
@@ -35,6 +36,23 @@ export const refuseField = (
   throw new LearningRefused({
     status,
     body: envelopeError(top, title, summary, [{ field, code, message }]),
+  });
+};
+
+/** A refusal that lists every problem at its field, as the publish of a learning path answers. */
+export const refuseFields = (
+  key: BackendResponseKey,
+  errors: readonly FieldError[],
+): never => {
+  const { status, code, title, message } = BACKEND_RESPONSES[key];
+  throw new LearningRefused({
+    status,
+    body: envelopeError(
+      code,
+      title,
+      errors.length === 1 ? errors[0].message : message,
+      errors,
+    ),
   });
 };
 

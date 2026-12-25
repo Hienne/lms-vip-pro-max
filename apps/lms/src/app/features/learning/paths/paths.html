@@ -28,19 +28,23 @@
   <a uiButton variant="primary" routerLink="/catalog">Xem danh mục khóa học</a>
 </ui-empty>
 } @else {
-<ui-section-card title="Lộ trình của đơn vị" flush>
-  <ul uiList>
-    @for (row of store.rows$(); track row.id) {
-    <li>
-      <ui-list-row
-        icon="route"
-        [title]="row.name"
-        [subtitle]="row.note"
-        [link]="row.link"
-        chevron
-      />
-    </li>
-    }
-  </ul>
-</ui-section-card>
+<div class="paths__sections">
+  @for (section of store.sections$(); track section.title) {
+  <ui-section-card [title]="section.title" flush>
+    <ul uiList>
+      @for (row of section.rows; track row.id) {
+      <li>
+        <ui-list-row
+          icon="route"
+          [title]="row.name"
+          [subtitle]="row.note"
+          [link]="row.link"
+          chevron
+        />
+      </li>
+      }
+    </ul>
+  </ui-section-card>
+  }
+</div>
 }

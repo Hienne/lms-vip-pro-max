@@ -9,6 +9,7 @@ import {
   feedbackEndpoints,
   certificateEndpoints,
   learningPathEndpoints,
+  pathAdminEndpoints,
   personalEndpoints,
   trainingCatalogEndpoints,
   type AnyEndpoint,
@@ -49,6 +50,7 @@ import { LearnerStudy } from './learner-session.backend';
 import { LearningRefused, ok, refuse, refuseField } from './learning-reply';
 import { LearnerCertificates } from './learner-certificates';
 import { learningPathFixtures } from './learning-path.fixtures';
+import { TeamPaths, type ManagedTeam } from './team-paths';
 import { LearnerLeaderboard } from './learner-leaderboard';
 import { LearnerBadges } from './learner-badges';
 import { GamificationAdmin } from './gamification-admin';
@@ -95,6 +97,8 @@ export interface LearningDirectory {
   /** The caller's staff code; refuses (401, 403) like the identity service does. */
   callerId(request: FakeRequest): string;
   people(): readonly LearningPerson[];
+  /** The Nhóm whose learning the caller manages; refuses (403) a caller who manages none. */
+  managedTeams(request: FakeRequest): readonly ManagedTeam[];
   /** The current name of a person, team or org, kept on the target when it is assigned. */
   nameOf(
     type: 'user' | 'team' | 'org',
@@ -228,6 +232,10 @@ export class LearningBackend {
     (userId) => this.directory.nameOf('user', userId),
   );
 
+  private teamPaths = new TeamPaths((request) =>
+    this.directory.managedTeams(request),
+  );
+
   private study = new LearnerStudy(this.enrollments, (request) =>
     this.directory.callerId(request),
   );
@@ -251,6 +259,7 @@ export class LearningBackend {
         state,
         requiredDone,
         requiredTotal,
+        own,
         stages,
       }) => ({
         pathId,
@@ -261,6 +270,7 @@ export class LearningBackend {
         requiredTotal,
         currentStageName:
           stages.find((stage) => stage.state === 'open')?.name ?? null,
+        own,
       }),
     );
   }
@@ -504,6 +514,17 @@ export class LearningBackend {
       ],
       [learningPathEndpoints.paths, (r) => ok(this.learningPaths(r))],
       [learningPathEndpoints.path, (r) => ok(this.learningPath(r))],
+      [pathAdminEndpoints.teams, (r) => ok(this.teamPaths.teams(r))],
+      [pathAdminEndpoints.path, (r) => ok(this.teamPaths.path(r))],
+      [pathAdminEndpoints.create, (r) => ok(this.teamPaths.create(r))],
+      [pathAdminEndpoints.save, (r) => ok(this.teamPaths.save(r))],
+      [pathAdminEndpoints.courses, (r) => ok(this.teamPaths.courses(r))],
+      [pathAdminEndpoints.preview, (r) => ok(this.teamPaths.preview(r))],
+      [pathAdminEndpoints.publish, (r) => ok(this.teamPaths.publish(r))],
+      [pathAdminEndpoints.archive, (r) => ok(this.teamPaths.archive(r))],
+      [pathAdminEndpoints.learners, (r) => ok(this.teamPaths.learners(r))],
+      [pathAdminEndpoints.give, (r) => ok(this.teamPaths.give(r))],
+      [pathAdminEndpoints.withdraw, (r) => ok(this.teamPaths.withdraw(r))],
       [learnerEndpoints.enroll, (r) => this.enroll(r)],
       [learnerEndpoints.enrollment, (r) => this.enrollmentDetail(r)],
       [learnerEndpoints.openSession, (r) => this.study.openSession(r)],

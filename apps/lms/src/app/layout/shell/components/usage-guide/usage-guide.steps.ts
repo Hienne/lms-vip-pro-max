@@ -316,6 +316,28 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
       'main ui-tree',
     ],
   ]),
+  ...screen('/admin/paths', 'LEARNING_PATH_MANAGEMENT', [
+    [
+      'Tạo lộ trình cho nhóm',
+      'Bấm Tạo lộ trình ở dòng của nhóm rồi đặt tên. Lộ trình bắt đầu là bản nháp, học viên chưa thấy.',
+    ],
+    [
+      'Thêm và xếp các chặng',
+      'Trong bản nháp, thêm từng chặng, nhập tên và số ngày nếu chặng có hạn. Kéo chặng hoặc dùng nút lên, xuống để đổi thứ tự, rồi bấm Lưu nháp. Bạn có thể quay lại soạn tiếp bất cứ lúc nào.',
+    ],
+    [
+      'Thêm khóa và phát hành',
+      'Bấm Thêm khóa trong từng chặng, chọn khóa bắt buộc hay tự chọn, rồi bấm Phát hành. Chỗ nào chưa đạt sẽ có lý do ghi ngay tại chặng hoặc khóa đó.',
+    ],
+    [
+      'Sửa lộ trình đang dùng',
+      'Sửa như bản nháp rồi bấm Lưu và áp dụng. Hệ thống báo số người bị ảnh hưởng trước khi bạn xác nhận. Chặng học viên đã học xong giữ nguyên.',
+    ],
+    [
+      'Theo dõi người học',
+      'Mở Người học để xem chặng, tiến độ và hạn của từng người, lọc người quá hạn. Bấm Giao thêm để giao cho người đã ở trong nhóm, hoặc Thu hồi kèm lý do khi giao nhầm.',
+    ],
+  ]),
   ...screen('/admin/questions', 'QUESTION_BANK', [
     [
       'Chọn ngân hàng theo chương trình',

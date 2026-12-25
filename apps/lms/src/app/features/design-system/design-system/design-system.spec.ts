@@ -337,6 +337,9 @@ describe('/design-system', () => {
         )?.disabled,
       ).toBe(true);
 
+      const [, stacked] = page.querySelectorAll('#ds-nav .sortable');
+      expect(stacked.querySelectorAll('.sort-item--stacked')).toHaveLength(4);
+
       const stepper = page.querySelector('#ds-nav ui-stepper') as HTMLElement;
       expect(
         Array.from(stepper.querySelectorAll('.stepper__title')).map((t) =>

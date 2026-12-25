@@ -1,0 +1,44 @@
+@use 'ui';
+
+:host {
+  display: block;
+}
+
+.stage-courses {
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: ui.space(2) ui.space(3);
+
+    @include ui.bp(md) {
+      grid-template-columns: minmax(0, 1fr) 7rem auto;
+    }
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1 / -1;
+    min-width: 0;
+
+    @include ui.bp(md) {
+      grid-column: auto;
+    }
+  }
+
+  &__code {
+    @include ui.text(sm, muted);
+  }
+
+  &__issue {
+    @include ui.row(1);
+    @include ui.text(sm);
+    color: ui.color(warning);
+  }
+
+  &__required {
+    @include ui.row(2);
+    @include ui.text(sm);
+  }
+}

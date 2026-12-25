@@ -33,6 +33,7 @@ export const learningPathFixtures: Readonly<
       requiredDone: 1,
       requiredTotal: 5,
       nextCourseId: 4,
+      own: false,
       stages: [
         {
           stageId: 1,
@@ -43,6 +44,10 @@ export const learningPathFixtures: Readonly<
           requiredDone: 0,
           requiredTotal: 2,
           remainingToUnlock: null,
+          openingSoon: false,
+          openedAt: null,
+          dueAt: null,
+          overdue: false,
           courses: [
             course(4, 'Văn hóa & quy chế làm việc tại Ban', {
               state: 'in_progress',
@@ -63,6 +68,10 @@ export const learningPathFixtures: Readonly<
           requiredDone: 1,
           requiredTotal: 1,
           remainingToUnlock: null,
+          openingSoon: false,
+          openedAt: null,
+          dueAt: null,
+          overdue: false,
           courses: [
             course(5, 'Phân hệ Tiền gửi', {
               state: 'completed',
@@ -80,6 +89,10 @@ export const learningPathFixtures: Readonly<
           requiredDone: 0,
           requiredTotal: 1,
           remainingToUnlock: 2,
+          openingSoon: false,
+          openedAt: null,
+          dueAt: null,
+          overdue: false,
           courses: [
             course(2, 'Quy trình quản lý thay đổi (Change Management)', {
               state: 'in_progress',
@@ -100,6 +113,10 @@ export const learningPathFixtures: Readonly<
           requiredDone: 0,
           requiredTotal: 1,
           remainingToUnlock: null,
+          openingSoon: false,
+          openedAt: null,
+          dueAt: null,
+          overdue: false,
           courses: [
             course(3, 'Vận hành cuối ngày (EOD/COB)', {
               action: null,
@@ -120,6 +137,7 @@ export const learningPathFixtures: Readonly<
       requiredDone: 0,
       requiredTotal: 1,
       nextCourseId: null,
+      own: false,
       stages: [
         {
           stageId: 1,
@@ -130,6 +148,10 @@ export const learningPathFixtures: Readonly<
           requiredDone: 0,
           requiredTotal: 1,
           remainingToUnlock: null,
+          openingSoon: false,
+          openedAt: null,
+          dueAt: null,
+          overdue: false,
           courses: [
             course(2, 'Quy trình quản lý thay đổi (Change Management)', {
               action: null,
