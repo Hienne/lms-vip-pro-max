@@ -55,8 +55,12 @@
             <span class="path__facts">
               <span>{{ stage.status }}</span>
               <span>{{ stage.count }}</span>
-              @if (stage.duration; as duration) {
-              <span>{{ duration }}</span>
+              @if (stage.time; as time) {
+              <span>{{ time }}</span>
+              } @if (stage.overdue) {
+              <span class="path__late">
+                <ui-icon name="clock" size="sm" />Quá hạn
+              </span>
               } @if (stage.hint; as hint) {
               <span>{{ hint }}</span>
               }

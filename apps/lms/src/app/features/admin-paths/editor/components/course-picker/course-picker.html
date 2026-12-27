@@ -1,0 +1,63 @@
+<div class="course-picker">
+  <ui-search
+    label="Tìm khóa học"
+    placeholder="Tên hoặc mã khóa…"
+    width="100%"
+    [value]="store.query$()"
+    (searched)="store.search($event)"
+  />
+
+  @if (store.error$(); as error) {
+  <ui-error-state
+    title="Không tìm được khóa học"
+    [headingLevel]="3"
+    [message]="error.message"
+    (retry)="store.retry()"
+  />
+  } @else if (store.isLoading$()) {
+  <div
+    uiSkeleton
+    variant="block"
+    class="course-picker__placeholder"
+    role="status"
+    aria-label="Đang tìm khóa học"
+  ></div>
+  } @else if (store.courses$().length === 0) {
+  <ui-empty
+    variant="inline"
+    [title]="store.query$() ? 'Không có khóa phù hợp' : 'Đơn vị chưa có khóa đã xuất bản'"
+  />
+  } @else {
+  <ul class="course-picker__list" aria-label="Khóa đã xuất bản của đơn vị">
+    @for (course of store.courses$(); track course.courseId) { @let at =
+    placed().get(course.courseId);
+    <li>
+      <label class="course-picker__option">
+        <input
+          type="checkbox"
+          uiCheckbox
+          [checked]="at !== undefined"
+          [disabled]="at === undefined ? full() : at !== stage()"
+          (change)="toggled.emit(course)"
+        />
+        <span class="course-picker__name">
+          <span>{{ course.title }}</span>
+          <span class="course-picker__meta"
+            >{{ course.code }} · {{ course.programName }}</span
+          >
+          @if (at !== undefined && at !== stage()) {
+          <span class="course-picker__meta">Đã ở chặng {{ at }}</span>
+          }
+        </span>
+      </label>
+    </li>
+    }
+  </ul>
+  <ui-pagination
+    [total]="store.total$()"
+    [page]="store.page$()"
+    [pageSize]="pageSize"
+    (pageChange)="store.goToPage($event)"
+  />
+  }
+</div>

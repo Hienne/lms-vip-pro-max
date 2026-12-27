@@ -193,6 +193,7 @@ describe('AppShell', () => {
         '/quiz',
         '/admin/courses',
         '/admin/catalog',
+        '/admin/paths',
         '/admin/lessons',
         '/admin/questions',
         '/admin/quizzes',
@@ -211,6 +212,7 @@ describe('AppShell', () => {
       [
         '/admin/courses',
         '/admin/catalog',
+        '/admin/paths',
         '/admin/lessons',
         '/admin/questions',
         '/admin/quizzes',
@@ -575,7 +577,7 @@ describe('AppShell', () => {
       const el = await open('/learn');
       toggle(el)?.click();
       TestBed.tick();
-      expect(hrefs(el)).toHaveLength(15);
+      expect(hrefs(el)).toHaveLength(16);
       expect(
         el.querySelector('nav a[href="/progress"]')?.textContent?.trim(),
       ).toBe('Tiến độ học tập');
@@ -620,7 +622,7 @@ describe('AppShell', () => {
       expect(button?.getAttribute('aria-expanded')).toBe('false');
 
       await openDrawer(el);
-      expect(dialog()?.querySelectorAll('nav a')).toHaveLength(15);
+      expect(dialog()?.querySelectorAll('nav a')).toHaveLength(16);
       expect(
         dialog()
           ?.querySelector('ul[aria-label="Cộng đồng"] a[href="/chat-room"]')

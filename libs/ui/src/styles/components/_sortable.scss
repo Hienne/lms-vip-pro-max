@@ -1,5 +1,7 @@
 // Sortable list rows: ported from the mockup's `.sort-item` and `.drag-handle` (components.css).
 // Applied by `uiSortableList` and `uiSortableItem`.
+@use '../ui';
+
 @layer components {
   .sort-item {
     display: flex;
@@ -34,6 +36,25 @@
     &__body {
       flex: 1 1 auto;
       min-width: 0;
+    }
+
+    // Tab order stays content first, then the move buttons.
+    &--stacked {
+      @include ui.bp-below(md) {
+        flex-wrap: wrap;
+
+        > .sort-item__body {
+          flex-basis: 100%;
+        }
+
+        > .drag-handle {
+          margin-inline-end: auto;
+        }
+
+        > :not(.sort-item__body) {
+          order: 1;
+        }
+      }
     }
   }
 

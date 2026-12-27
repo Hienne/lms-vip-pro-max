@@ -556,10 +556,28 @@ security boundary on every list, detail, media download and mutation.
 | Saved                                                              | Corresponding learner function **and** served integration    | Still no Java endpoint; direct routes are closed with mock API disabled.                                                  |
 | Certificates                                                       | `LEARNING_PROGRESS`                                          | Own completed enrollment cycle only; any other id answers `LEARNING-NOT_FOUND`. No download: the browser prints it.       |
 | Learning paths                                                     | `COURSE_LEARNING`                                            | Published paths of the learner's own unit; any other id answers `LEARNING-NOT_FOUND`. Read-only: no enrolment is created. |
+| Learning paths of a Nhóm (management)                              | `SUPER_ADMIN + GLOBAL`, ADMIN/INSTRUCTOR + GLOBAL/ORG/TEAM   | Paths of the Nhóm the caller manages; OWN alone and another Nhóm answer `CORE-ACCESS_DENIED`.                             |
 
 Learning paths (`learningPathEndpoints`, `/paths` and `/paths/:id`): stage and course states, counts, the next
 course and the reason a course cannot be opened all come from the server, and the screen only words them.
+`own` tells the learner's own path from one they can only look at, which makes the two sections of `/paths`. A stage
+opened for the learner carries `openedAt`, `dueAt` (end of a Vietnam day, null without a deadline) and `overdue`.
+In an own path the stage states are the ones the server stored, so a stage whose courses are all done stays `open` until
+the server records it, and the stage after it has `openingSoon`: the map says it opens in a few minutes.
+Deploy the matching backend first: the fields are required.
 Mock data is a fixed answer per learner (`learningPathFixtures`), never a second copy of the rules.
+
+The management side (`pathAdminEndpoints`, `/admin/paths` and `/admin/paths/:id`) saves the name and all stages in one
+`PUT` with `expectedVersion`; a stale version answers `LEARNING-CONFLICT` and the editor offers to reload. A Nhóm has
+at most one draft or published path (`LEARNING-DUPLICATE`). Courses come from `pathAdminEndpoints.courses`, any published
+course of the Ban (ADR 0006). `publish` answers `LEARNING-PATH_NOT_PUBLISHABLE` with every problem in the field errors, by
+position (`stages[i].courses[j]`); the editor shows each at its stage or course and never checks the rules itself. A
+course that stopped being usable after it was added carries `issue`. A published path is saved with the same `PUT` after
+`preview` said how many learners it affects and what would block it; the server then brings each learner to the new version
+within minutes, except in stages they finished. A retired path is read-only until it is published again. `/admin/paths/:id/learners` pages the people of a path
+with the figures of the learner's own map, `openingSoon` included; `assignable=true` lists whom the path can be given to, and only the server
+decides that. `give` is safe to repeat; `withdraw` answers `CORE-STATE_CONFLICT` for someone who does not follow the path. Existing databases need the backend's
+`docs/sql/upgrade/2026-12-25-team-learning-paths.sql` and `2026-12-25-path-assignments.sql`, then a new sign-in for the menu to show.
 
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import

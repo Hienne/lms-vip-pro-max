@@ -109,4 +109,31 @@
       }
     </div>
   </app-ds-demo>
+  <app-ds-demo
+    label="Sắp xếp: stacked, dòng có điều khiển (trên điện thoại nút nằm dưới nội dung)"
+    [needs]="['sortable','icon-button']"
+  >
+    <div
+      uiSortableList
+      label="Bài học bắt buộc của chương"
+      (moved)="store.moveLesson($event)"
+    >
+      @for (lesson of store.lessons$(); track lesson.id) {
+      <ui-sortable-item stacked [label]="lesson.title">
+        <div class="nav-section__lesson-row">
+          <span class="nav-section__lesson-name">{{ lesson.title }}</span>
+          <label class="nav-section__lesson-required">
+            <input
+              type="checkbox"
+              uiSwitch
+              checked
+              [attr.aria-label]="'Bắt buộc: ' + lesson.title"
+            />
+            Bắt buộc
+          </label>
+        </div>
+      </ui-sortable-item>
+      }
+    </div>
+  </app-ds-demo>
 </app-ds-section>

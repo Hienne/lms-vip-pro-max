@@ -14,3 +14,18 @@
 .nav-section__lesson-meta {
   @include ui.text(xs, muted);
 }
+
+.nav-section__lesson-row {
+  @include ui.row(3);
+}
+
+.nav-section__lesson-name {
+  @include ui.text(sm);
+  flex: 1 1 ui.layout(sidebar);
+  min-width: 0;
+}
+
+.nav-section__lesson-required {
+  @include ui.row(2);
+  @include ui.text(sm);
+}

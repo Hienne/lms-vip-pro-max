@@ -99,6 +99,15 @@
     }
   }
 
+  &__late {
+    color: ui.color(danger);
+
+    ui-icon {
+      margin-inline-end: ui.space(1);
+      vertical-align: text-bottom;
+    }
+  }
+
   &__chevron {
     flex: none;
     margin-top: ui.space(1);

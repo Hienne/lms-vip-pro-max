@@ -2,6 +2,7 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import {
   afterNextRender,
+  booleanAttribute,
   Component,
   computed,
   contentChildren,
@@ -117,6 +118,7 @@ export class SortableList {
   host: {
     class: 'sort-item',
     role: 'listitem',
+    '[class.sort-item--stacked]': 'stacked()',
   },
   template: `
     <span class="drag-handle" cdkDragHandle aria-hidden="true">
@@ -148,6 +150,8 @@ export class SortableList {
 export class SortableItem {
   /** Name of the item, used in the live announcement. */
   readonly label = input.required<string>();
+  /** On a phone the content takes the whole width, the handle and buttons under it: for rows that hold controls. */
+  readonly stacked = input(false, { transform: booleanAttribute });
 
   protected readonly list = inject(SortableList);
   protected readonly index = computed(() => this.list.items().indexOf(this));

@@ -15,6 +15,12 @@ export interface PathRow {
   readonly link: readonly (string | number)[];
 }
 
+/** Paths under one heading. */
+export interface PathSection {
+  readonly title: string;
+  readonly rows: readonly PathRow[];
+}
+
 const toRow = (path: LearningPathSummary): PathRow => ({
   id: path.pathId,
   name: path.name,
@@ -30,7 +36,7 @@ const toRow = (path: LearningPathSummary): PathRow => ({
   link: ['/paths', path.pathId],
 });
 
-/** "Lộ trình học": the paths the learner's unit published. A single one opens straight away. */
+/** "Lộ trình học": the learner's own paths, then those of their unit they can only look at. A single one opens straight away. */
 @Injectable()
 export class PathsStore {
   private readonly client = inject(EndpointClient);
@@ -45,7 +51,15 @@ export class PathsStore {
     return paths?.length === 1 ? paths[0].pathId : undefined;
   });
 
-  readonly rows$ = computed(() => (this.data.value() ?? []).map(toRow));
+  readonly sections$ = computed((): PathSection[] => {
+    const paths = this.data.value() ?? [];
+    const rowsOf = (own: boolean) =>
+      paths.filter((path) => path.own === own).map(toRow);
+    return [
+      { title: 'Lộ trình của tôi', rows: rowsOf(true) },
+      { title: 'Tham khảo', rows: rowsOf(false) },
+    ].filter((section) => section.rows.length > 0);
+  });
   readonly isEmpty$ = computed(() => this.data.value()?.length === 0);
   /** Stays true while the only path opens, so the list never flashes. */
   readonly isLoading$ = computed(

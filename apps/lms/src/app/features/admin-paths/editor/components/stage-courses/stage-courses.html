@@ -1,0 +1,35 @@
+<div uiSortableList [label]="label()" (moved)="moved.emit($event)">
+  @for (course of courses(); track course.courseId) {
+  <ui-sortable-item stacked [label]="course.title">
+    <div class="stage-courses__row">
+      <div class="stage-courses__name">
+        <span>{{ course.title }}</span>
+        <span class="stage-courses__code">{{ course.code }}</span>
+        @if (issueOf(course); as issue) {
+        <span class="stage-courses__issue">
+          <ui-icon name="triangle-alert" size="sm" />{{ issue }}
+        </span>
+        }
+      </div>
+      <label class="stage-courses__required">
+        <input
+          type="checkbox"
+          uiSwitch
+          [checked]="course.required"
+          [attr.aria-label]="'Bắt buộc: ' + course.title"
+          (change)="requiredChanged.emit(course)"
+        />
+        {{ course.required ? 'Bắt buộc' : 'Tự chọn' }}
+      </label>
+      <button
+        uiIconButton
+        size="sm"
+        [label]="'Bỏ ' + course.title"
+        (click)="removed.emit(course)"
+      >
+        <ui-icon name="x" size="sm" />
+      </button>
+    </div>
+  </ui-sortable-item>
+  }
+</div>

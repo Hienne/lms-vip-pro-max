@@ -1,0 +1,78 @@
+<div class="give-path">
+  <p>
+    Người được chọn nhận lộ trình ngay từ chặng đầu. Người từng bị thu hồi đi
+    tiếp các chặng đã mở, giữ nguyên hạn cũ.
+  </p>
+  <!-- Outside the form: Enter in the search must not give the path. -->
+  <ui-search
+    label="Tìm người trong nhóm"
+    placeholder="Tên hoặc mã cán bộ…"
+    width="100%"
+    [value]="store.query$()"
+    (searched)="store.search($event)"
+  />
+
+  <form id="give-path-form" class="give-path" [formRoot]="giveForm">
+    @if (learners.giveError$(); as error) {
+    <ui-alert tone="danger">{{ error.message }}</ui-alert>
+    } @else if (problem(); as message) {
+    <ui-alert tone="danger">{{ message }}</ui-alert>
+    }
+    <p class="give-path__meta" role="status">
+      Đã chọn {{ chosen().size }} người
+    </p>
+
+    @if (store.error$(); as error) {
+    <ui-error-state
+      title="Không tải được danh sách"
+      [headingLevel]="3"
+      [message]="error.message"
+      (retry)="store.retry()"
+    />
+    } @else if (store.isLoading$()) {
+    <div
+      uiSkeleton
+      variant="block"
+      class="give-path__placeholder"
+      role="status"
+      aria-label="Đang tải danh sách"
+    ></div>
+    } @else if (store.people$().length === 0) {
+    <ui-empty
+      variant="inline"
+      [title]="store.query$() ? 'Không có người phù hợp' : 'Không còn ai để giao thêm'"
+    />
+    } @else {
+    <ul class="give-path__list" aria-label="Người trong nhóm có thể giao">
+      @for (person of store.people$(); track person.userId) {
+      <li>
+        <label class="give-path__option">
+          <input
+            #box
+            type="checkbox"
+            uiCheckbox
+            [checked]="chosen().has(person.userId)"
+            (change)="toggle(person.userId, box.checked)"
+          />
+          <span class="give-path__name">
+            <span>{{ person.fullName }}</span>
+            <span class="give-path__meta"
+              >{{ person.userId }} · {{ stateView[person.state].label }}</span
+            >
+            @if (person.endReason; as reason) {
+            <span class="give-path__meta">Lý do: {{ reason }}</span>
+            }
+          </span>
+        </label>
+      </li>
+      }
+    </ul>
+    <ui-pagination
+      [total]="store.total$()"
+      [page]="store.page$()"
+      [pageSize]="pageSize"
+      (pageChange)="store.goToPage($event)"
+    />
+    }
+  </form>
+</div>

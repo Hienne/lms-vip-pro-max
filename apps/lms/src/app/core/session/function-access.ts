@@ -41,6 +41,14 @@ export function canOpenFunction(
           (g.roleCode === 'SUPER_ADMIN' && g.scope.type === 'GLOBAL') ||
           ['ADMIN', 'INSTRUCTOR'].includes(g.roleCode),
       );
+    // The server covers a Nhóm, so a scope of the caller's own courses opens nothing here.
+    case 'LEARNING_PATH_MANAGEMENT':
+      return grants.some(
+        (g) =>
+          (g.roleCode === 'SUPER_ADMIN' && g.scope.type === 'GLOBAL') ||
+          (['ADMIN', 'INSTRUCTOR'].includes(g.roleCode) &&
+            ['GLOBAL', 'ORG', 'TEAM'].includes(g.scope.type)),
+      );
     case 'QUESTION_BANK':
       return grants.some(
         (g) =>

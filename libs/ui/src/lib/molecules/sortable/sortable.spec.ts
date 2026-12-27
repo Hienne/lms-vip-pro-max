@@ -10,13 +10,16 @@ import { SortableItem, SortableList, type SortableMove } from './sortable';
   template: `
     <div uiSortableList label="Bài học" (moved)="move($event)">
       @for (lesson of lessons(); track lesson) {
-        <ui-sortable-item [label]="lesson">{{ lesson }}</ui-sortable-item>
+        <ui-sortable-item [label]="lesson" [stacked]="stacked()">{{
+          lesson
+        }}</ui-sortable-item>
       }
     </div>
   `,
 })
 class Host {
   readonly lessons = signal(['Bài 1', 'Bài 2', 'Bài 3']);
+  readonly stacked = signal(false);
   readonly events: SortableMove[] = [];
   move(event: SortableMove) {
     this.events.push(event);
@@ -70,6 +73,14 @@ describe('Sortable list', () => {
     const handle = rows()[0].querySelector('.drag-handle');
     expect(handle?.getAttribute('aria-hidden')).toBe('true');
     expect(rows()[0].querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('puts the controls under the content of a stacked item on a phone', async () => {
+    const { rows, host, settle } = await render();
+    expect(rows()[0].classList).not.toContain('sort-item--stacked');
+    host.stacked.set(true);
+    await settle();
+    expect(rows()[0].classList).toContain('sort-item--stacked');
   });
 
   it('disables "Chuyển lên" on the first item and "Chuyển xuống" on the last', async () => {

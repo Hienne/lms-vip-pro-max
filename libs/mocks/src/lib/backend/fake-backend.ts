@@ -315,6 +315,7 @@ export class FakeBackend {
       this.users
         .filter((u) => u.status === 'active')
         .map((u) => ({ userId: u.userId, orgId: u.orgId, teamId: u.teamId })),
+    managedTeams: (request) => this.managedTeams(request),
     quizStatus: (quizId) => this.authoring.quizStatus(quizId),
     publishLessonQuizzes: (request, courseId, ids) => {
       const undo = this.authoring.checkpointExamWrites();
@@ -1640,6 +1641,33 @@ export class FakeBackend {
       global ||
       (person.orgId !== null && orgs.has(person.orgId)) ||
       (person.teamId !== null && teams.has(person.teamId));
+  }
+
+  /** The Nhóm covered by the caller's teaching grants; a scope of their own courses covers none. */
+  private managedTeams(request: FakeRequest) {
+    const grants = this.activeGrants(this.caller(request).userId).filter(
+      (g) =>
+        ['SUPER_ADMIN', 'ADMIN', 'INSTRUCTOR'].includes(this.roleOf(g).code) &&
+        g.scope !== 'OWN',
+    );
+    if (!grants.length) return refuse('accessDenied');
+    return this.teams
+      .filter((team) =>
+        grants.some(
+          (g) =>
+            g.scope === 'GLOBAL' ||
+            (g.scope === 'TEAM' && g.teamId === team.id) ||
+            (g.scope === 'ORG' &&
+              g.orgId !== null &&
+              this.subtree(g.orgId).includes(team.orgId)),
+        ),
+      )
+      .map((team) => ({
+        teamId: team.id,
+        teamName: team.name,
+        orgId: team.orgId,
+        orgName: this.orgs.find((org) => org.id === team.orgId)?.name ?? '',
+      }));
   }
 
   private dashboardScope(request: FakeRequest) {

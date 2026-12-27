@@ -87,6 +87,7 @@ describe('Paths', () => {
     requiredDone: 1,
     requiredTotal: 4,
     currentStageName: 'Làm quen với Ban',
+    own: false,
     ...over,
   });
   const list = (items: LearningPathSummary[]) =>
@@ -126,6 +127,33 @@ describe('Paths', () => {
     expect(text(rows[0])).toContain('1/4 khóa bắt buộc');
     expect(text(rows[0])).toContain('Chặng hiện tại: Làm quen với Ban');
     expect(text(rows[1])).toContain('Đã hoàn thành');
+  });
+
+  const sections = () =>
+    Array.from(el.querySelectorAll('ui-section-card')).map((card) => [
+      text(card.querySelector('h2')),
+      ...Array.from(card.querySelectorAll('ul a')).map((a) =>
+        a.getAttribute('href'),
+      ),
+    ]);
+
+  it('keeps the paths of the learner apart from the ones for reference', async () => {
+    list([
+      summary(),
+      summary({ pathId: 2, name: 'BA Tiền gửi', own: true }),
+      summary({ pathId: 3, name: 'BA Thẻ' }),
+    ]);
+    await open('/paths');
+    expect(sections()).toEqual([
+      ['Lộ trình của tôi', '/paths/2'],
+      ['Tham khảo', '/paths/1', '/paths/3'],
+    ]);
+  });
+
+  it('leaves out the section that would be empty', async () => {
+    list([summary(), summary({ pathId: 3, name: 'BA Thẻ' })]);
+    await open('/paths');
+    expect(sections()).toEqual([['Tham khảo', '/paths/1', '/paths/3']]);
   });
 
   it('points to the catalogue when the unit has no path', async () => {

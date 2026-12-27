@@ -506,6 +506,64 @@ describe('Assignments', () => {
     expect(screen.drawer()).toBeNull();
   });
 
+  it('shows an assignment made by a path read-only, with a link to the path', async () => {
+    const own = await startAssigning();
+    const backend = TestBed.inject(MockBackend);
+    // Nothing on a screen creates one yet: the answers of an ordinary assignment, made by path 12.
+    screen.calls.mockImplementation((endpoint, request) => {
+      const reply = MockBackend.prototype.handle.call(
+        backend,
+        endpoint,
+        request,
+      );
+      if (
+        endpoint !== assignmentEndpoints.orgAssignments &&
+        endpoint !== assignmentEndpoints.getAssignment
+      )
+        return reply;
+      const json = JSON.parse(JSON.stringify(reply));
+      const patch = (item: {
+        assignment: Record<string, unknown>;
+        recipients?: Record<string, unknown>[];
+      }) => {
+        Object.assign(item.assignment, {
+          pathId: 12,
+          assignedBy: 'SYSTEM',
+          title: null,
+          dueAt: null,
+        });
+        if (item.recipients)
+          item.recipients[0]['effectiveDueAt'] = '2027-02-25T16:59:59Z';
+      };
+      const data = json.body.data;
+      if (data.items) data.items.forEach(patch);
+      else patch(data);
+      return json;
+    });
+    await submit(own);
+
+    const row = screen.el.querySelector<HTMLElement>('tbody tr')!;
+    expect(screen.text(row)).toContain('Theo lộ trình');
+    expect(screen.text(row)).toContain('Hạn theo từng người');
+    for (const action of ['Nhắc học', 'Sửa hạn', 'Thu hồi'])
+      expect(screen.button(action, row)).toBeUndefined();
+    expect(screen.button('Xem lộ trình', row)?.getAttribute('href')).toBe(
+      '/admin/paths/12',
+    );
+
+    await screen.click(row.querySelector<HTMLButtonElement>('button')!);
+    const detail = screen.drawer()!;
+    expect(screen.text(detail)).toContain('Lượt giao này do lộ trình tạo');
+    expect(screen.text(detail)).toContain('Tự động theo lộ trình');
+    expect(screen.text(detail)).toContain('Hạn 25/02/2027');
+    expect(screen.button('Xem lộ trình', detail)?.getAttribute('href')).toBe(
+      '/admin/paths/12',
+    );
+    expect(detail.querySelector('input[type=checkbox]')).toBeNull();
+    expect(screen.button('Phiên bản / học lại', detail)).toBeUndefined();
+    expect(screen.button('Thu hồi', detail)).toBeUndefined();
+  });
+
   it('revokes a whole assignment with a reason', async () => {
     const row = await assignedRow();
     await screen.click(screen.button('Thu hồi', row));

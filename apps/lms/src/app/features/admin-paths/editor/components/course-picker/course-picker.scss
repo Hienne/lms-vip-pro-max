@@ -1,0 +1,37 @@
+@use 'ui';
+
+.course-picker {
+  @include ui.stack(4);
+
+  &__placeholder {
+    min-height: 18rem;
+  }
+
+  &__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li + li {
+      border-top: 1px solid ui.color(border);
+    }
+  }
+
+  &__option {
+    display: flex;
+    align-items: flex-start;
+    gap: ui.space(3);
+    padding-block: ui.space(3);
+    cursor: pointer;
+  }
+
+  &__name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__meta {
+    @include ui.text(sm, muted);
+  }
+}

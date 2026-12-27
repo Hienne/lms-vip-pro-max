@@ -60,3 +60,29 @@ _Avoid_: MCP, Claude (the protocol and one product that can act as a Trợ lý n
 
 The permission a user grants so that a Trợ lý ngoài can act for them. The user creates it, can see when it
 was last used, and can revoke it at any time; it stops working when they lose the role it needs.
+
+## Learning paths
+
+**Lộ trình học**:
+An ordered list of Chặng that leads a learner to one goal. It belongs either to the whole Ban or to one Nhóm;
+a Nhóm has at most one in use.
+_Avoid_: chương trình (it classifies courses and has no order), roadmap
+
+**Chặng**:
+One step of a Lộ trình học, holding required and optional courses. It is done when every required course in it
+is done; then the next one opens. In the UI a Chặng "mở", never "mở khóa".
+_Avoid_: giai đoạn, bước (also used for the steps of the course editor), mở khóa chặng (also means a course or an account)
+
+**Nhóm**:
+The specialist team a person belongs to, in charge of one area of the business. A person is in at most one.
+_Avoid_: nhóm học tập (a hand-made list of people used to assign courses), phòng
+
+**Trưởng nhóm**:
+The person who sets up the Lộ trình học of a Nhóm and follows its learners. It is a responsibility, not a role
+of its own: whoever holds the instructor role for that Nhóm can act as one.
+_Avoid_: admin nhóm, quản trị viên (a role over the whole Ban)
+
+**Thành viên mới**:
+A person who joins a Nhóm after its Lộ trình học was published, whether new to the Ban or moved from another
+Nhóm. Only a Thành viên mới is given the Lộ trình học automatically.
+_Avoid_: người mới (also the name of the Ban's own path), cán bộ mới

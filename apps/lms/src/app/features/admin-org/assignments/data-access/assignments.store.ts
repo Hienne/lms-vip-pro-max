@@ -42,6 +42,8 @@ export interface AssignmentRow {
   /** The course title, else a fallback with the assignment id. */
   readonly title: string;
   readonly revoked: boolean;
+  /** The learning path that made it, or null; such a row has no actions but the link to the path. */
+  readonly pathId: number | null;
   /** Every active recipient has finished: nobody left to remind. */
   readonly done: boolean;
 }
@@ -539,6 +541,7 @@ export class AssignmentsStore {
       assignment: summary.assignment,
       title: summary.courseTitle || `Lượt giao #${summary.assignment.id}`,
       revoked: summary.assignment.status === 'revoked',
+      pathId: summary.assignment.pathId ?? null,
       done: summary.people > 0 && summary.completed === summary.people,
     })),
   );

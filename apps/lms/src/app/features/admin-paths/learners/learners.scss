@@ -1,0 +1,50 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.path-learners {
+  @include ui.stack(4);
+  min-width: 0;
+
+  &__filters {
+    @include ui.row(3);
+  }
+
+  &__search {
+    flex: 1 1 ui.layout(sidebar);
+    min-width: 0;
+  }
+
+  &__state {
+    width: auto;
+  }
+
+  &__overdue {
+    @include ui.row(2);
+    @include ui.text(sm);
+    flex-wrap: nowrap;
+  }
+
+  &__count {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__late {
+    color: ui.color(danger);
+  }
+
+  &__placeholder {
+    min-height: 18rem;
+  }
+
+  @include ui.bp-below(md) {
+    &__search,
+    &__state {
+      flex-basis: 100%;
+      width: 100%;
+    }
+  }
+}
