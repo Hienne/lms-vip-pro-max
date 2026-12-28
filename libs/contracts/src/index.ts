@@ -39,6 +39,8 @@ export * from './lib/learning-path/learning-path.schema';
 export * from './lib/learning-path/learning-path.endpoints';
 export * from './lib/learning-path/path-admin.schema';
 export * from './lib/learning-path/path-admin.endpoints';
+export * from './lib/course-follow-up/course-follow-up.schema';
+export * from './lib/course-follow-up/course-follow-up.endpoints';
 export * from './lib/feedback/feedback.schema';
 export * from './lib/feedback/feedback.endpoints';
 export * from './lib/http/datetime';

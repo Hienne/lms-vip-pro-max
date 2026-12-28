@@ -1,6 +1,7 @@
 import {
   assignmentEndpoints,
   courseEndpoints,
+  courseFollowUpEndpoints,
   gamificationEndpoints,
   learnerEndpoints,
   RoleplayAnswerBodySchema,
@@ -57,6 +58,7 @@ import { LearnerStudy } from './learner-session.backend';
 import { LearningRefused, ok, refuse, refuseField } from './learning-reply';
 import { LearnerCertificates } from './learner-certificates';
 import { learningPathFixtures } from './learning-path.fixtures';
+import { CourseFollowUp } from './course-follow-up';
 import { TeamPaths, type ManagedTeam } from './team-paths';
 import { LearnerLeaderboard } from './learner-leaderboard';
 import { LearnerBadges } from './learner-badges';
@@ -254,6 +256,8 @@ export class LearningBackend {
     (request) => this.directory.callerId(request),
     (userId) => this.directory.nameOf('user', userId),
   );
+
+  private followUp = new CourseFollowUp();
 
   private teamPaths = new TeamPaths((request) =>
     this.directory.managedTeams(request),
@@ -560,6 +564,15 @@ export class LearningBackend {
       [pathAdminEndpoints.learners, (r) => ok(this.teamPaths.learners(r))],
       [pathAdminEndpoints.give, (r) => ok(this.teamPaths.give(r))],
       [pathAdminEndpoints.withdraw, (r) => ok(this.teamPaths.withdraw(r))],
+      [courseFollowUpEndpoints.overview, (r) => ok(this.followUp.overview(r))],
+      [courseFollowUpEndpoints.learners, (r) => ok(this.followUp.learners(r))],
+      [courseFollowUpEndpoints.lessons, (r) => ok(this.followUp.lessons(r))],
+      [
+        courseFollowUpEndpoints.questions,
+        (r) => ok(this.followUp.questions(r)),
+      ],
+      [courseFollowUpEndpoints.remind, (r) => ok(this.followUp.remind(r))],
+      [courseFollowUpEndpoints.extend, (r) => ok(this.followUp.extend(r))],
       [learnerEndpoints.enroll, (r) => this.enroll(r)],
       [learnerEndpoints.enrollment, (r) => this.enrollmentDetail(r)],
       [roleplayEndpoints.play, (r) => this.roleplayPlay(r)],

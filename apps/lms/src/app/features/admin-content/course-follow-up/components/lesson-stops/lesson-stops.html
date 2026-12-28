@@ -1,0 +1,101 @@
+<ui-section-card title="Bài học hay dừng">
+  <div class="lesson-stops">
+    @if (store.loadError$(); as error) {
+    <ui-error-state
+      title="Không tải được bài học hay dừng"
+      [message]="error.message"
+      (retry)="store.retry()"
+    />
+    } @else if (store.stops$(); as stops) {
+    <p class="lesson-stops__note">
+      Vị trí hiện tại của người chưa hoàn thành và không học từ {{
+      store.idleDays$() }} ngày.
+    </p>
+    <div class="lesson-stops__controls">
+      @if (stops.revisions.length > 1) {
+      <select
+        #revision
+        uiSelect
+        class="lesson-stops__revision"
+        aria-label="Phiên bản của bảng bài học"
+        (change)="store.chooseRevision(revision.value)"
+      >
+        @for (option of stops.revisions; track option.id) {
+        <option [value]="option.id" [selected]="option.id === stops.revisionId">
+          Phiên bản {{ option.revisionNo }} · {{ option.inProgress }} người đang
+          học
+        </option>
+        }
+      </select>
+      }
+      <label class="lesson-stops__all">
+        <input
+          #all
+          type="checkbox"
+          uiSwitch
+          [checked]="store.showAll$()"
+          (change)="store.toggleAll(all.checked)"
+        />
+        Tất cả bài học
+      </label>
+    </div>
+    @if (store.elsewhere$()) {
+    <p class="lesson-stops__note">
+      {{ store.elsewhere$() }} người đang dừng ở phiên bản khác. Chọn phiên bản
+      để xem.
+    </p>
+    }
+    <ui-data-table
+      caption="Bài học hay dừng"
+      [columns]="columns"
+      [rows]="store.rows$()"
+      [total]="store.rows$().length"
+      [pageSize]="store.rows$().length || 1"
+      [pageSizeOptions]="[]"
+    >
+      <ui-empty
+        slot="empty"
+        variant="inline"
+        [title]="
+          'Chưa có ai dừng quá ' +
+          store.idleDays$() +
+          ' ngày ở phiên bản này.'
+        "
+      />
+      <ng-template uiDataTableCell="title" [of]="store.rows$()" let-row>
+        <span uiTablePrimary>{{ row.title }}</span>
+      </ng-template>
+      <ng-template uiDataTableCell="stopped" [of]="store.rows$()" let-row
+        >{{ row.stopped }} người</ng-template
+      >
+      <ng-template uiDataTableCell="detail" [of]="store.rows$()" let-row
+        >{{ row.detail || '—' }}</ng-template
+      >
+      <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
+        @if (row.stopped) {
+        <button
+          uiButton
+          size="sm"
+          [attr.aria-label]="'Xem học viên đang dừng ở ' + row.title"
+          (click)="show(row)"
+        >
+          Xem học viên
+        </button>
+        } @else { — }
+      </ng-template>
+    </ui-data-table>
+    @if (stops.unknownPosition) {
+    <p class="lesson-stops__note">
+      Không xác định được vị trí của {{ stops.unknownPosition }} người.
+    </p>
+    } } @else {
+    <div
+      uiSkeleton
+      variant="block"
+      class="lesson-stops__placeholder"
+      role="status"
+      aria-label="Đang tải bài học hay dừng"
+    ></div>
+    }
+  </div>
+</ui-section-card>

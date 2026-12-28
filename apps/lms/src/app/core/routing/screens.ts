@@ -291,6 +291,15 @@ export const SCREEN_TABLE = {
             ).then((m) => m.LegacyCourseJob),
         },
         {
+          path: 'admin/courses/:id/follow-up',
+          title: 'Theo dõi khóa học',
+          mockupPage: 'adminCourses',
+          load: () =>
+            import(
+              '../../features/admin-content/course-follow-up/course-follow-up'
+            ).then((m) => m.CourseFollowUp),
+        },
+        {
           path: 'admin/courses/:id/edit',
           title: 'Sửa khóa học',
           mockupPage: 'courseWizard',

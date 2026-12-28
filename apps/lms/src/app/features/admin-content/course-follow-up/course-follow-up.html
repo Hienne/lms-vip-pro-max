@@ -1,0 +1,385 @@
+@if (store.isForbidden$()) {
+<ui-empty
+  title="Bạn không quản lý khóa học này"
+  description="Chỉ người quản lý khóa mới xem được trang theo dõi."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" routerLink="/admin/courses"
+    >Về danh sách khóa học</a
+  >
+</ui-empty>
+} @else if (store.isNotFound$()) {
+<ui-empty
+  title="Không tìm thấy khóa học"
+  description="Khóa học không tồn tại hoặc đã bị xóa."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" routerLink="/admin/courses"
+    >Về danh sách khóa học</a
+  >
+</ui-empty>
+} @else if (store.overview$(); as course) {
+<ui-breadcrumb
+  [items]="[
+    { label: 'Quản lý khóa học', href: '/admin/courses' },
+    { label: course.courseTitle ?? course.courseCode },
+    { label: 'Theo dõi' },
+  ]"
+/>
+<ui-page-header
+  [title]="course.courseTitle ?? course.courseCode"
+  [description]="
+    'Số liệu lúc ' +
+    (course.dataAsOf | fmtDatetime) +
+    '. ' +
+    course.waitingQuestions +
+    ' câu hỏi chờ trả lời.'
+  "
+>
+  <a
+    slot="actions"
+    uiButton
+    [routerLink]="['/admin/courses', course.courseId, 'edit']"
+    >Sửa khóa học</a
+  >
+</ui-page-header>
+
+@if (!store.hasLearners$()) {
+<ui-empty
+  title="Chưa có học viên nào"
+  description="Giao khóa khi xuất bản hoặc chờ học viên tự đăng ký."
+  [headingLevel]="2"
+/>
+} @else {
+<div class="follow-up">
+  @if (!course.open) {
+  <ui-alert tone="info">
+    Khóa học đang không mở cho học viên. Bạn vẫn xem được số liệu nhưng chưa thể
+    nhắc học hoặc gia hạn.
+  </ui-alert>
+  } @let counts = course.counts; @let filter = store.filters$().state;
+  <div class="follow-up__figures">
+    <ui-stat-strip>
+      <ui-stat
+        label="Học viên"
+        [value]="counts.learners"
+        [pressed]="filter === 'all'"
+        (press)="store.filterState('all')"
+      />
+      <ui-stat
+        label="Chưa học"
+        [value]="counts.notStarted"
+        [pressed]="filter === 'not_started'"
+        (press)="store.filterState('not_started')"
+      />
+      <ui-stat
+        label="Chậm"
+        [value]="counts.slow"
+        [note]="'Không học từ ' + course.idleDays + ' ngày'"
+        [pressed]="filter === 'slow'"
+        (press)="store.filterState('slow')"
+      />
+      <ui-stat
+        label="Quá hạn"
+        [value]="counts.overdue"
+        [tone]="counts.overdue ? 'danger' : 'default'"
+        [pressed]="filter === 'overdue'"
+        (press)="store.filterState('overdue')"
+      />
+      <ui-stat
+        label="Đã hoàn thành"
+        [value]="counts.completed"
+        [pressed]="filter === 'completed'"
+        (press)="store.filterState('completed')"
+      />
+    </ui-stat-strip>
+    <p class="follow-up__hint">
+      Người chưa học mà đã quá hạn được tính ở cả hai số. @if (counts.notOpen) {
+      {{ counts.notOpen }} người chưa đến ngày bắt đầu, không tính vào Chưa học.
+      }
+    </p>
+  </div>
+
+  <div #people tabindex="-1" class="follow-up__people">
+    <ui-section-card title="Danh sách học viên">
+      <div class="follow-up__list">
+        <div class="follow-up__filters">
+          <ui-segmented
+            label="Lọc học viên"
+            [options]="states()"
+            [value]="filter"
+            (valueChange)="store.filterState($event)"
+          />
+          <ui-search
+            class="follow-up__search"
+            width="100%"
+            label="Tìm học viên"
+            placeholder="Tên hoặc mã cán bộ…"
+            [value]="store.filters$().q"
+            (searched)="store.search($event)"
+          />
+          @if (course.teams.length > 1) {
+          <select
+            #team
+            uiSelect
+            class="follow-up__select"
+            aria-label="Nhóm"
+            (change)="store.filterTeam(team.value)"
+          >
+            <option value="" [selected]="!store.filters$().teamId">
+              Mọi nhóm
+            </option>
+            @for (option of course.teams; track option.id) {
+            <option
+              [value]="option.id"
+              [selected]="option.id === store.filters$().teamId"
+            >
+              {{ option.name }}
+            </option>
+            }
+          </select>
+          } @if (store.revisions$().length > 1) {
+          <select
+            #revision
+            uiSelect
+            class="follow-up__select"
+            aria-label="Phiên bản"
+            (change)="store.filterRevision(revision.value)"
+          >
+            <option value="" [selected]="!store.filters$().revisionId">
+              Mọi phiên bản
+            </option>
+            @for (option of store.revisions$(); track option.id) {
+            <option
+              [value]="option.id"
+              [selected]="option.id === store.filters$().revisionId"
+            >
+              Phiên bản {{ option.revisionNo }}
+            </option>
+            }
+          </select>
+          } @if (store.hasFilters$()) {
+          <button
+            uiButton
+            variant="ghost"
+            size="sm"
+            (click)="store.clearFilters()"
+          >
+            Xóa bộ lọc
+          </button>
+          }
+        </div>
+
+        @if (store.filters$().stop; as stop) {
+        <p class="follow-up__note">Đang dừng ở: {{ stop.title }}</p>
+        } @if (store.summary$(); as summary) {
+        <ui-alert [tone]="summary.refused.length ? 'warning' : 'success'">
+          <div class="follow-up__summary">
+            <p>{{ summary.title }} {{ summary.note }}</p>
+            @if (summary.refused.length) {
+            <ul>
+              @for (person of summary.refused; track person.userId) {
+              <li>{{ person.name }}: {{ person.reason }}</li>
+              }
+            </ul>
+            }
+            <button uiButton size="sm" (click)="store.dismissSummary()">
+              Đóng
+            </button>
+          </div>
+        </ui-alert>
+        } @if (store.selectedCount$()) {
+        <div class="follow-up__selection" role="group" aria-label="Đã chọn">
+          <span role="status">Đã chọn {{ store.selectedCount$() }} người</span>
+          <button
+            uiButton
+            size="sm"
+            variant="primary"
+            [disabled]="store.isReminding$() || store.isOverLimit$()"
+            (click)="store.remindSelected()"
+          >
+            Nhắc học
+          </button>
+          <button
+            uiButton
+            size="sm"
+            [disabled]="store.isOverLimit$()"
+            (click)="store.startExtendSelected()"
+          >
+            Gia hạn
+          </button>
+          <button
+            uiButton
+            size="sm"
+            variant="ghost"
+            (click)="store.clearSelection()"
+          >
+            Bỏ chọn
+          </button>
+          @if (store.isOverLimit$()) {
+          <span class="follow-up__note">Mỗi lần chọn tối đa 100 người.</span>
+          }
+        </div>
+        } @if (store.listError$(); as error) {
+        <ui-error-state
+          title="Không tải được học viên"
+          [message]="error.message"
+          (retry)="store.retryList()"
+        />
+        } @else if (store.isListLoading$()) {
+        <div
+          uiSkeleton
+          variant="block"
+          class="follow-up__placeholder"
+          role="status"
+          aria-label="Đang tải học viên"
+        ></div>
+        } @else {
+        <p class="follow-up__note" role="status">{{ store.total$() }} người</p>
+        <ui-data-table
+          caption="Học viên của khóa học"
+          [columns]="columns()"
+          [rows]="store.rows$()"
+          [total]="store.total$()"
+          [sort]="store.sort$()"
+          [page]="store.page$()"
+          [pageSize]="store.pageSize$()"
+          (sortChange)="store.sortBy($event)"
+          (pageChange)="store.goToPage($event)"
+          (pageSizeChange)="store.changePageSize($event)"
+        >
+          <ui-empty
+            slot="empty"
+            variant="inline"
+            [title]="
+              filter === 'attention' && !store.hasFilters$()
+                ? 'Không có ai quá hạn, chậm hoặc chưa học.'
+                : 'Không có học viên phù hợp bộ lọc.'
+            "
+          />
+          <ng-template uiDataTableHeader="selected">
+            <input
+              #page
+              uiCheckbox
+              type="checkbox"
+              aria-label="Chọn mọi người trong trang"
+              [checked]="store.allSelected$()"
+              [indeterminate]="store.someSelected$()"
+              (change)="store.togglePage(page.checked)"
+            />
+          </ng-template>
+          <ng-template uiDataTableCell="selected" [of]="store.rows$()" let-row>
+            <input
+              #one
+              uiCheckbox
+              type="checkbox"
+              [attr.aria-label]="'Chọn ' + row.name"
+              [disabled]="!row.selectable"
+              [checked]="store.selectedIds$().has(row.userId)"
+              (change)="store.toggle(row, one.checked)"
+            />
+          </ng-template>
+          <ng-template uiDataTableCell="name" [of]="store.rows$()" let-row>
+            <span uiTablePrimary>{{ row.name }}</span>
+            @if (row.olderRevision) {
+            <span class="follow-up__older">Phiên bản cũ</span>
+            }
+          </ng-template>
+          <ng-template
+            uiDataTableCell="progressPercent"
+            [of]="store.rows$()"
+            let-row
+            >{{ row.progressPercent | fmtPct }}</ng-template
+          >
+          <ng-template uiDataTableCell="state" [of]="store.rows$()" let-row>
+            <app-follow-up-state [state]="row.state" />
+          </ng-template>
+          <ng-template uiDataTableCell="dueAt" [of]="store.rows$()" let-row>
+            @if (row.dueAt) { {{ row.dueAt | fmtDate }} } @else { — }
+          </ng-template>
+          <ng-template
+            uiDataTableCell="lastActivityAt"
+            [of]="store.rows$()"
+            let-row
+          >
+            @if (row.lastActivityAt) { {{ row.lastActivityAt | fmtRelative }} }
+            @else { — }
+          </ng-template>
+          <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
+            @if (row.state === 'completed') { — } @else {
+            <div class="follow-up__actions">
+              @if (row.remindBlockedBy) {
+              <span class="follow-up__note"
+                >@if (row.opensAt) { Mở từ {{ row.opensAt | fmtDate }} } @else {
+                {{ remindReason(row) }} }</span
+              >
+              } @else {
+              <button
+                uiButton
+                size="sm"
+                [attr.aria-label]="'Nhắc học ' + row.name"
+                [disabled]="store.isReminding$()"
+                (click)="store.remind(row)"
+              >
+                Nhắc học
+              </button>
+              }
+              <ui-menu
+                iconOnly
+                icon="ellipsis"
+                size="sm"
+                variant="ghost"
+                [label]="'Thao tác khác với ' + row.name"
+                [entries]="extendMenu(row)"
+                (selected)="store.startExtend(row)"
+              />
+            </div>
+            }
+          </ng-template>
+        </ui-data-table>
+        }
+      </div>
+    </ui-section-card>
+  </div>
+
+  <app-lesson-stops (shown)="people.focus()" />
+  <app-wrong-questions />
+  <app-instructor-inbox />
+</div>
+} } @else if (store.loadError$(); as error) {
+<ui-error-state
+  title="Không mở được trang theo dõi"
+  [headingLevel]="1"
+  [message]="error.message"
+  (retry)="store.retry()"
+/>
+} @else {
+<div
+  uiSkeleton
+  variant="block"
+  class="follow-up__placeholder"
+  role="status"
+  aria-label="Đang tải khóa học"
+></div>
+}
+
+<ng-template
+  [uiDrawer]="store.extending$().length > 0"
+  uiDrawerVariant="dialog"
+  uiDrawerTitle="Gia hạn"
+  [uiDrawerFooter]="extendFooter"
+  [uiDrawerBusy]="store.isExtending$()"
+  uiDrawerBusyLabel="Đang gia hạn…"
+  (uiDrawerDismiss)="store.cancelExtend()"
+>
+  <app-extend-form />
+</ng-template>
+<ng-template #extendFooter let-close="close">
+  <ui-form-actions
+    formId="extend-form"
+    submitLabel="Gia hạn"
+    cancelLabel="Hủy"
+    [saving]="store.isExtending$()"
+    (cancel)="close()"
+  />
+</ng-template>

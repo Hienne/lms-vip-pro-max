@@ -1,0 +1,78 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.follow-up {
+  @include ui.stack(6);
+  min-width: 0;
+
+  &__figures {
+    @include ui.stack(2);
+  }
+
+  &__people {
+    min-width: 0;
+    scroll-margin-top: ui.space(6);
+  }
+
+  &__list {
+    @include ui.stack(4);
+    min-width: 0;
+  }
+
+  &__filters,
+  &__selection {
+    @include ui.row(3);
+  }
+
+  &__search {
+    flex: 1 1 ui.layout(sidebar);
+    min-width: 0;
+  }
+
+  &__select {
+    width: auto;
+  }
+
+  &__hint,
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__older {
+    @include ui.text(sm, muted);
+    margin-left: ui.space(2);
+    white-space: nowrap;
+  }
+
+  &__summary {
+    @include ui.stack(2);
+    align-items: flex-start;
+
+    p,
+    ul {
+      margin: 0;
+    }
+  }
+
+  &__actions {
+    @include ui.row(2);
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  &__placeholder {
+    min-height: 18rem;
+  }
+
+  @include ui.bp-below(md) {
+    &__search,
+    &__select {
+      flex-basis: 100%;
+      width: 100%;
+    }
+  }
+}

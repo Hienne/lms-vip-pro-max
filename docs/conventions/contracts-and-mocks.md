@@ -579,6 +579,15 @@ with the figures of the learner's own map, `openingSoon` included; `assignable=t
 decides that. `give` is safe to repeat; `withdraw` answers `CORE-STATE_CONFLICT` for someone who does not follow the path. Existing databases need the backend's
 `docs/sql/upgrade/2026-12-25-team-learning-paths.sql` and `2026-12-25-path-assignments.sql`, then a new sign-in for the menu to show.
 
+Follow-up of one course (`courseFollowUpEndpoints`, `/admin/courses/:id/follow-up`): whoever manages the course sees all its
+learners, people of other Ban included, so it reads wider than the reports; anyone else gets 403. Each state, count,
+"stopped at" lesson and right (`remindBlockedBy`, `extendBlockedBy`) is the server's, and the screen only words the codes.
+`remind` and `extend` answer 200 with one result per person, up to 100 people; `extend` sends the due date on screen and
+answers `CHANGED` when it moved since. Lesson figures belong to one version and are never added across versions. The search
+is never written to the URL. The waiting questions reuse `app-instructor-inbox` with `INBOX_COURSE`, which adds `courseId`
+to `instructorFeedback`. Deploy the backend first; existing databases also need its
+`docs/sql/upgrade/2026-12-28-quiz-attempts-enrollment-index.sql`, or the page is slow with many exam attempts.
+
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import
 -> COURSE_MANAGEMENT; admin overview -> USER_MANAGEMENT. Aliases do not add sidebar

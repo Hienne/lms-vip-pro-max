@@ -1,4 +1,11 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import {
+  computed,
+  inject,
+  Injectable,
+  InjectionToken,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { feedbackEndpoints, type ReplyFeedbackCommand } from '@lms/contracts';
 import { invalidation } from '../../../../core/data-access/invalidation';
 import { serverData } from '../../../../core/data-access/server-data';
@@ -10,6 +17,17 @@ export type InboxFilter = 'new' | 'all';
 
 export const INBOX_PAGE_SIZE = 10;
 
+/** Limits the inbox below it to one course; without a provider it holds every managed course. */
+export const INBOX_COURSE = new InjectionToken<Signal<number | undefined>>(
+  'INBOX_COURSE',
+);
+
+interface InboxQuery {
+  readonly courseId: number | undefined;
+  readonly filter: InboxFilter;
+  readonly page: number;
+}
+
 /**
  * The questions and content reports learners sent on the courses the caller manages, newest first.
  * Answering moves one out of `new`, so it leaves the "Chưa trả lời" list after the reload, and the
@@ -20,21 +38,30 @@ export class InstructorInboxStore {
   private readonly client = inject(EndpointClient);
   private readonly changed = inject(InstructorFeedbackChanged);
 
+  /** Set when the inbox belongs to one course's page. */
+  private readonly course = inject(INBOX_COURSE, { optional: true });
+
   private readonly reads = invalidation();
   private readonly filter = signal<InboxFilter>('new');
   private readonly pageIndex = signal(0);
 
   private readonly data = serverData(
-    (params: { readonly filter: InboxFilter; readonly page: number }) =>
+    (params: InboxQuery) =>
       this.client.call(feedbackEndpoints.instructorFeedback, {
         query: {
           ...(params.filter === 'new' ? { status: 'new' as const } : {}),
+          ...(params.courseId ? { courseId: params.courseId } : {}),
           page: params.page,
           size: INBOX_PAGE_SIZE,
         },
       }),
     {
-      params: () => ({ filter: this.filter(), page: this.pageIndex() }),
+      params: (): InboxQuery | undefined => {
+        const courseId = this.course?.();
+        return this.course && courseId === undefined
+          ? undefined
+          : { courseId, filter: this.filter(), page: this.pageIndex() };
+      },
       reloadOn: this.reads,
     },
   );
@@ -54,6 +81,7 @@ export class InstructorInboxStore {
   );
 
   // Selectors
+  readonly isOneCourse$ = computed(() => this.course !== null);
   readonly filter$ = this.filter.asReadonly();
   /** 1-based, as the pagination control counts. */
   readonly page$ = computed(() => this.pageIndex() + 1);
