@@ -259,6 +259,27 @@ describe('course draft', () => {
     );
   });
 
+  it('names the block and decision of an unfinished Kịch bản, apart from the content check', () => {
+    const roleplay = structuredClone(NAPAS_ROLEPLAY);
+    roleplay.decisions[0].options.forEach((o) => (o.right = false));
+    const lesson = {
+      ...newLesson(1),
+      blocks: [
+        { ...newBlock('flow'), title: 'NAPAS', flow: NAPAS_FLOW, roleplay },
+      ],
+    };
+    expect(lessonProblem(lesson)).toMatch(
+      /^Khối “NAPAS”: quyết định ở bước \d+ chưa có đáp án đúng\.$/,
+    );
+    const failing = draftChecks({
+      ...toDraftValue(eod),
+      chapters: [{ ...newChapter(1), lessons: [lesson] }],
+    }).filter((c) => !c.ok && !c.optional);
+    expect(failing.map((c) => c.label)).toEqual([
+      'Kịch bản Nhập vai đã hoàn chỉnh',
+    ]);
+  });
+
   it('sends no Kịch bản for a watch-only flow block', () => {
     const block = { ...newBlock('flow'), flow: NAPAS_FLOW };
     expect(block.roleplay).toBeNull();
@@ -319,14 +340,31 @@ describe('course draft', () => {
   // labels. Change both sides together.
   it('keeps the required check labels the drafting assistant copies on the server', () => {
     const quiz = { id: 2, status: 'CLOSED' as const, selectionMode: 'FIXED' };
-    const checks = draftChecks({ ...toDraftValue(eod), finalQuizId: '2' }, [
-      quiz,
-    ]);
+    const value = toDraftValue(eod);
+    // The scenario check only shows for a course that has a Kịch bản.
+    const roleplay = {
+      ...newLesson(9),
+      blocks: [
+        { ...newBlock('flow'), flow: NAPAS_FLOW, roleplay: NAPAS_ROLEPLAY },
+      ],
+    };
+    const checks = draftChecks(
+      {
+        ...value,
+        finalQuizId: '2',
+        chapters: [
+          ...value.chapters,
+          { ...newChapter(9), lessons: [roleplay] },
+        ],
+      },
+      [quiz],
+    );
 
     expect(checks.filter((c) => !c.optional).map((c) => c.label)).toEqual([
       'Có tên khóa học và chương trình',
       'Có ít nhất 1 bài học',
       'Mọi bài học có nội dung, đủ tệp hoặc đã chọn bài kiểm tra',
+      'Kịch bản Nhập vai đã hoàn chỉnh',
       'Bài kiểm tra cuối khóa đã xuất bản',
       'Đã chọn mức độ khóa học',
     ]);

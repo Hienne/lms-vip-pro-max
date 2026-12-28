@@ -49,6 +49,8 @@ export class FlowEditorStore {
     selectedId: signal<string | null>(null),
     editingStepId: signal<string | null>(null),
     freshStepId: signal<string | null>(null),
+    /** Ids a Kịch bản points to: reusing a deleted one would silently repair its reference. */
+    reservedIds: signal<readonly string[]>([]),
     /** The builder is open in its full-screen dialog. */
     open: signal(false),
   };
@@ -133,6 +135,10 @@ export class FlowEditorStore {
     this.state.freshStepId.set(id);
   }
 
+  setReservedIds(ids: readonly string[]): void {
+    this.state.reservedIds.set(ids);
+  }
+
   setOpen(open: boolean): void {
     this.state.open.set(open);
   }
@@ -170,6 +176,7 @@ export class FlowEditorStore {
     const id = freshId(
       'o',
       flow.objects.map((o) => o.id),
+      this.state.reservedIds(),
     );
     const base = FLOW_KIND_NAME[kind];
     const taken = new Set(flow.objects.map((o) => o.name));
@@ -235,6 +242,7 @@ export class FlowEditorStore {
     const id = freshId(
       's',
       flow.steps.map((s) => s.id),
+      this.state.reservedIds(),
     );
     const step: FlowStep = {
       id,
@@ -357,8 +365,12 @@ const cellOf = (offset: number) => offset * 3 || 0;
 const inGrid = (cell: { x: number; z: number }) =>
   Math.abs(cell.x) <= FLOW_LIMITS.grid && Math.abs(cell.z) <= FLOW_LIMITS.grid;
 
-function freshId(prefix: string, taken: readonly string[]): string {
+function freshId(
+  prefix: string,
+  taken: readonly string[],
+  reserved: readonly string[],
+): string {
   let n = taken.length + 1;
-  while (taken.includes(`${prefix}${n}`)) n++;
+  while ([...taken, ...reserved].includes(`${prefix}${n}`)) n++;
   return `${prefix}${n}`;
 }

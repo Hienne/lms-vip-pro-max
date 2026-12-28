@@ -439,7 +439,13 @@
       } @case ('flow') { @if (block.flow().value(); as flow) {
       <app-flow-editor
         [flow]="flow"
+        [reservedIds]="roleplayRefs(block.roleplay().value())"
         (flowChange)="block.flow().value.set($event)"
+      />
+      <app-roleplay-editor
+        [flow]="flow"
+        [roleplay]="block.roleplay().value()"
+        (roleplayChange)="block.roleplay().value.set($event)"
       />
       } } @case ('image') {
       <ui-field label="Chú thích hình">

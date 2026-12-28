@@ -51,6 +51,8 @@ import {
 } from '@lms/ui';
 import { AssetLibrary } from '../asset-library/asset-library';
 import { FlowEditor } from '../flow-editor/flow-editor';
+import { RoleplayEditor } from '../roleplay-editor/roleplay-editor';
+import { roleplayRefs } from '../../roleplay-problems';
 import { LessonTextEditor } from './lesson-text-editor';
 import { AssetLibraryStore } from '../asset-library/data-access/asset-library.store';
 import {
@@ -159,6 +161,7 @@ const quizLabel = (quiz: QuizSummary): string =>
   imports: [
     Alert,
     FlowEditor,
+    RoleplayEditor,
     AssetLibrary,
     Button,
     CourseExamForm,
@@ -203,6 +206,7 @@ export class LessonForm {
   protected readonly isCancellable = isCancellable;
   protected readonly isBusy = isBusy;
   protected readonly blockTypes = BLOCK_TYPES;
+  protected readonly roleplayRefs = roleplayRefs;
   /** Two sample lines for an empty "Quy trình từng bước" block, so the format reads at a glance. */
   protected readonly processExample =
     'Kiểm tra hồ sơ | Đối chiếu giấy tờ tùy thân với thông tin trên hệ thống\nDuyệt giao dịch | Kiểm soát viên phê duyệt trên màn hình chờ duyệt';

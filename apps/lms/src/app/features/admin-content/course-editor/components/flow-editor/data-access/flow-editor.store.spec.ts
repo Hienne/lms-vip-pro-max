@@ -45,6 +45,15 @@ describe('FlowEditorStore', () => {
     expect(b).not.toBe(a);
   });
 
+  it('never gives a new step the id a Kịch bản still points to', () => {
+    const { store } = setup();
+    store.load(NAPAS_FLOW);
+    const last = store.steps$().at(-1)!.id;
+    store.setReservedIds([last]);
+    store.removeStep(last);
+    expect(store.link('kh', 'core')).not.toBe(last);
+  });
+
   it('refuses an occupied cell and the 31st Đối tượng', () => {
     const { store } = setup();
     store.addObject('queue', { x: 0, z: 0 });

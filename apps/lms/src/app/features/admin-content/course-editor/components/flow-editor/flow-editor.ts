@@ -81,6 +81,8 @@ const DRAG_TYPE = 'application/x-flow-kind';
 })
 export class FlowEditor {
   readonly flow = input.required<FlowModel>();
+  /** Ids something outside the flow still points to; a new step or Đối tượng never takes one. */
+  readonly reservedIds = input<readonly string[]>([]);
   readonly flowChange = output<FlowModel>();
 
   protected readonly store = inject(FlowEditorStore);
@@ -97,6 +99,10 @@ export class FlowEditor {
   private readonly canvas = viewChild(FlowCanvas);
 
   constructor() {
+    effect(() => {
+      const ids = this.reservedIds();
+      untracked(() => this.store.setReservedIds(ids));
+    });
     // The lesson form's value comes in; the store's edits go back out.
     effect(() => {
       const flow = this.flow();

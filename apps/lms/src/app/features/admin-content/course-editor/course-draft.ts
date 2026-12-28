@@ -19,6 +19,7 @@ import type {
   FlowModel,
   Roleplay,
 } from '@lms/contracts';
+import { roleplayProblems } from './roleplay-problems';
 import type { IconName } from '@lms/ui';
 
 // The course editor's form model and its adapters. The backend saves the whole tree at once and
@@ -468,6 +469,10 @@ export function toCreateCourseCommand(
 
 /** A content lesson needs a block and its files; a quiz lesson needs its quiz. */
 export function lessonProblem(lesson: LessonValue): string | null {
+  return contentProblem(lesson) ?? scenarioProblem(lesson);
+}
+
+function contentProblem(lesson: LessonValue): string | null {
   if (lesson.lessonType === 'scorm')
     return lesson.scormPackageId ? null : 'Chưa chọn gói SCORM';
   if (lesson.lessonType === 'quiz') {
@@ -501,6 +506,16 @@ export function lessonProblem(lesson: LessonValue): string | null {
       !b.assets.length,
   );
   return missing ? 'Thiếu tệp' : null;
+}
+
+/** The first thing a Kịch bản of the lesson misses, naming its block. */
+function scenarioProblem(lesson: LessonValue): string | null {
+  if (lesson.lessonType !== 'content') return null;
+  for (const { title, flow, roleplay } of lesson.blocks) {
+    const [problem] = flow && roleplay ? roleplayProblems(flow, roleplay) : [];
+    if (problem) return `Khối “${title}”: ${problem.message}`;
+  }
+  return null;
 }
 
 export interface DraftCheck {
@@ -551,9 +566,19 @@ export function draftChecks(
     { label: 'Có ít nhất 1 bài học', ok: lessons.length > 0, step: 1 },
     {
       label: 'Mọi bài học có nội dung, đủ tệp hoặc đã chọn bài kiểm tra',
-      ok: lessons.every((l) => !lessonProblem(l)),
+      ok: lessons.every((l) => !contentProblem(l)),
       step: 1,
     },
+    // Only for a course that has one: most courses never use Nhập vai.
+    ...(lessons.some((l) => l.blocks.some((b) => b.roleplay))
+      ? [
+          {
+            label: 'Kịch bản Nhập vai đã hoàn chỉnh',
+            ok: lessons.every((l) => !scenarioProblem(l)),
+            step: 1,
+          },
+        ]
+      : []),
     {
       label: 'Có mục tiêu đầu ra (khuyến nghị)',
       ok: value.objectives.some((o) => o.trim()),
