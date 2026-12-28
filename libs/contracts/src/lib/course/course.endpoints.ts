@@ -16,6 +16,7 @@ import {
   ShareCourseCommandSchema,
 } from './course.schema';
 import { PublishCourseCommandSchema } from './course-publish.schema';
+import { RoleplayResultsSchema } from './roleplay-results.schema';
 
 const courseParams = z.object({ courseId: z.number().int() });
 const revisionParams = courseParams.extend({ revisionId: z.number().int() });
@@ -100,6 +101,13 @@ export const courseEndpoints = {
     params: courseParams,
     body: ShareCourseCommandSchema,
     response: CourseShareSchema,
+  }),
+  /** How learners did in one Kịch bản, over every revision; for people who may edit the course. */
+  roleplayResults: defineEndpoint({
+    method: 'get',
+    path: '/api/v1/courses/{courseId}/roleplays/{key}/results',
+    params: courseParams.extend({ key: z.string() }),
+    response: RoleplayResultsSchema,
   }),
   /** The file itself after a permission check (supports Range for video and PDF). */
   getAssetContent: defineEndpoint({

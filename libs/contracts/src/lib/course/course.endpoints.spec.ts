@@ -143,6 +143,11 @@ describe('course endpoints', () => {
       ['copyCourse', 'post', '/api/v1/courses/{courseId}/copy'],
       ['shares', 'get', '/api/v1/courses/{courseId}/shares'],
       ['share', 'put', '/api/v1/courses/{courseId}/shares'],
+      [
+        'roleplayResults',
+        'get',
+        '/api/v1/courses/{courseId}/roleplays/{key}/results',
+      ],
       ['getAssetContent', 'get', '/api/v1/learning-assets/{assetId}/content'],
     ]);
     expect(

@@ -445,6 +445,7 @@
       <app-roleplay-editor
         [flow]="flow"
         [roleplay]="block.roleplay().value()"
+        [courseId]="store.courseId$()"
         [mustFinish]="block.completionMode().value() === 'roleplay'"
         (roleplayChange)="setRoleplay(block().value().key, $event)"
         (mustFinishChange)="block.completionMode().value.set($event ? 'roleplay' : 'manual')"

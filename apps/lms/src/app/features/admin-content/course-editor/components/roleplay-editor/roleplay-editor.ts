@@ -22,6 +22,7 @@ import {
 } from '@lms/ui';
 import { RoleplayEditorStore } from './data-access/roleplay-editor.store';
 import { RoleplayPreview } from './roleplay-preview';
+import { RoleplayResults } from './roleplay-results';
 
 /**
  * The "Nhập vai" part of a Mô phỏng luồng block in the lesson form: turn it on, pick the Vai, write
@@ -39,6 +40,7 @@ import { RoleplayPreview } from './roleplay-preview';
     IconButton,
     Input,
     RoleplayPreview,
+    RoleplayResults,
     SectionCard,
     Select,
     Switch,
@@ -55,6 +57,8 @@ export class RoleplayEditor {
   /** The block is done only when the learner has finished the run. */
   readonly mustFinish = input.required<boolean>();
   readonly mustFinishChange = output<boolean>();
+  /** The saved course whose results to show; none on a new course. */
+  readonly courseId = input<number>();
 
   protected readonly store = inject(RoleplayEditorStore);
   protected readonly limits = ROLEPLAY_LIMITS;

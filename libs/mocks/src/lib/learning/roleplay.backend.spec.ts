@@ -7,6 +7,7 @@ import {
   RoleplayAnswerSchema,
   roleplayEndpoints,
   RoleplayPlaySchema,
+  RoleplayResultsSchema,
   type AnyEndpoint,
   type EnrollmentDetail,
   type LearnerCourseDetail,
@@ -165,5 +166,24 @@ describe('the Kịch bản in the mock backend', () => {
       why: wrong.why,
       finished: false,
     });
+
+    call(roleplayEndpoints.answer, token, at, {
+      decisionId: decision.id,
+      optionId: decision.options.find((o) => o.right)!.id,
+    });
+    const results = RoleplayResultsSchema.parse(
+      call(courseEndpoints.roleplayResults, login('giangvien'), {
+        courseId: '1',
+        key: NAPAS_ROLEPLAY.key,
+      }).body.data,
+    );
+    expect(results.decisions).toEqual([
+      {
+        decisionId: decision.id,
+        answered: 1,
+        rightFirstPercent: 0,
+        commonWrong: { optionId: wrong.id, people: 1 },
+      },
+    ]);
   });
 });

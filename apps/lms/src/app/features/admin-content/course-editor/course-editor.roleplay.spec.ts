@@ -70,6 +70,14 @@ describe('CourseEditor with a Kịch bản', () => {
     expect(context().value).toBe('Khách chuyển 50 triệu.');
   });
 
+  it('shows how the learners of the course did, from the server', async () => {
+    await openDraft();
+    expect(screen.drawer()!.textContent).toContain('Kết quả của học viên');
+    expect(screen.drawer()!.textContent).toContain(
+      'Chưa có học viên nào trả lời.',
+    );
+  });
+
   it('requires the run from the switch, and forgets it with the Kịch bản', async () => {
     await openDraft();
     const required = () =>

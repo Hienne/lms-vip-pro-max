@@ -297,6 +297,12 @@
     </ui-alert>
     } @else if (store.complete$()) {
     <p class="roleplay-editor__hint">Kịch bản đã đủ để xuất bản.</p>
+    } @if (courseId(); as courseId) {
+    <app-roleplay-results
+      [courseId]="courseId"
+      [flow]="flow()"
+      [roleplay]="roleplay"
+    />
     }
   </div>
   } @else {
