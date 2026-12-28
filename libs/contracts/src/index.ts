@@ -52,6 +52,8 @@ export * from './lib/course/course.endpoints';
 export * from './lib/assignment/assignment.schema';
 export * from './lib/assignment/assignment.endpoints';
 export * from './lib/learner/learner.schema';
+export * from './lib/learner/roleplay-play.schema';
+export * from './lib/learner/roleplay-play.endpoints';
 export * from './lib/learner/learner.endpoints';
 export * from './lib/gamification/gamification.schema';
 export * from './lib/gamification/gamification.endpoints';

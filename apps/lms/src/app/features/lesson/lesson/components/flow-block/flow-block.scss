@@ -1,0 +1,9 @@
+@use 'ui';
+
+.flow-block {
+  @include ui.stack(4);
+
+  &__loading {
+    height: 18rem;
+  }
+}

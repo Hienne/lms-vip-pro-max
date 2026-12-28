@@ -3,8 +3,12 @@ import {
   courseEndpoints,
   CourseDetailSchema,
   learnerEndpoints,
+  LearnerCourseSchema,
+  RoleplayAnswerSchema,
+  roleplayEndpoints,
+  RoleplayPlaySchema,
   type AnyEndpoint,
-  type CourseDetail,
+  type LearnerCourseDetail,
 } from '@lms/contracts';
 import { FakeBackend, type FakeReply } from '../backend/fake-backend';
 import { SEED_PASSWORD } from '../backend/seed';
@@ -32,7 +36,7 @@ describe('the Kịch bản in the mock backend', () => {
       ).body.data as { accessToken: string }
     ).accessToken;
 
-  const flowOf = (detail: CourseDetail) =>
+  const flowOf = (detail: LearnerCourseDetail) =>
     detail.chapters
       .flatMap((c) => c.lessons)
       .flatMap((l) => l.blocks)
@@ -43,9 +47,13 @@ describe('the Kịch bản in the mock backend', () => {
       call(courseEndpoints.openDraft, login('giangvien'), { courseId: '1' })
         .body.data,
     );
+    const authored = draft.chapters
+      .flatMap((c) => c.lessons)
+      .flatMap((l) => l.blocks)
+      .find((b) => b.block.blockType === 'flow')!.block;
     expect(flowOf(draft).flow).toEqual(NAPAS_FLOW);
     expect(flowOf(draft).hasRoleplay).toBe(true);
-    expect(flowOf(draft).roleplay).toEqual(NAPAS_ROLEPLAY);
+    expect(authored.roleplay).toEqual(NAPAS_ROLEPLAY);
   });
 
   it('tells a learner only that it exists', () => {
@@ -56,5 +64,33 @@ describe('the Kịch bản in the mock backend', () => {
     expect(text).toContain('"hasRoleplay":true');
     expect(text).not.toContain(NAPAS_ROLEPLAY.key);
     expect(text).not.toContain(NAPAS_ROLEPLAY.decisions[0].options[0].why);
+  });
+
+  it('plays without the key and grades the chosen option only', () => {
+    const token = login('hocvien');
+    const { content } = LearnerCourseSchema.parse(
+      call(learnerEndpoints.course, token, { courseId: '1' }).body.data,
+    );
+    const block = flowOf(content);
+    const at = { lessonId: `${block.lessonId}`, blockId: `${block.id}` };
+    const play = RoleplayPlaySchema.parse(
+      call(roleplayEndpoints.play, token, at).body.data,
+    );
+    expect(play.decisions).toHaveLength(NAPAS_ROLEPLAY.decisions.length);
+
+    const [decision] = NAPAS_ROLEPLAY.decisions;
+    const wrong = decision.options.find((o) => !o.right)!;
+    const answer = RoleplayAnswerSchema.parse(
+      call(roleplayEndpoints.answer, token, at, {
+        decisionId: decision.id,
+        optionId: wrong.id,
+      }).body.data,
+    );
+    expect(answer).toEqual({
+      right: false,
+      consequence: wrong.consequence,
+      why: wrong.why,
+      finished: false,
+    });
   });
 });

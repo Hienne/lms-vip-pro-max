@@ -3,6 +3,10 @@ import {
   courseEndpoints,
   gamificationEndpoints,
   learnerEndpoints,
+  RoleplayAnswerBodySchema,
+  roleplayEndpoints,
+  type RoleplayAnswer,
+  type RoleplayPlay,
   learningReportEndpoints,
   type LearningReportEnrollmentRow,
   type LearningStatus,
@@ -252,6 +256,8 @@ export class LearningBackend {
     this.directory.managedTeams(request),
   );
 
+  /** The solved decisions of each enrolment and Kịch bản, by `enrolmentId:key`. */
+  private readonly roleplaySolved = new Map<string, Set<string>>();
   private study = new LearnerStudy(this.enrollments, (request) =>
     this.directory.callerId(request),
   );
@@ -543,6 +549,8 @@ export class LearningBackend {
       [pathAdminEndpoints.withdraw, (r) => ok(this.teamPaths.withdraw(r))],
       [learnerEndpoints.enroll, (r) => this.enroll(r)],
       [learnerEndpoints.enrollment, (r) => this.enrollmentDetail(r)],
+      [roleplayEndpoints.play, (r) => this.roleplayPlay(r)],
+      [roleplayEndpoints.answer, (r) => this.roleplayAnswer(r)],
       [learnerEndpoints.openSession, (r) => this.study.openSession(r)],
       [learnerEndpoints.saveProgress, (r) => this.study.saveProgress(r)],
       [assignmentEndpoints.courseAssignments, (r) => this.courseAssignments(r)],
@@ -1897,6 +1905,64 @@ export class LearningBackend {
       lessons: enrolled.lessons,
       blocks: enrolled.blocks,
     });
+  }
+
+  // ---- Nhập vai ----
+
+  /** The Kịch bản of a block in one of the caller's enrolments, with what they solved so far. */
+  private roleplayOf(request: FakeRequest) {
+    const userId = this.directory.callerId(request);
+    const blockId = num(request.params['blockId']);
+    for (const enrolled of this.enrollments.all()) {
+      if (enrolled.enrollment.userId !== userId) continue;
+      const roleplay = enrolled.content.chapters
+        .flatMap((c) => c.lessons)
+        .flatMap((l) => l.blocks)
+        .find((b) => b.block.id === blockId)?.block.roleplay;
+      if (!roleplay) continue;
+      const key = `${enrolled.enrollment.id}:${roleplay.key}`;
+      const solved = this.roleplaySolved.get(key) ?? new Set<string>();
+      this.roleplaySolved.set(key, solved);
+      return { roleplay, solved };
+    }
+    return undefined;
+  }
+
+  private roleplayPlay(request: FakeRequest): FakeReply {
+    const found = this.roleplayOf(request);
+    if (!found) return refuse('learningNotFound');
+    const { role, context, decisions } = found.roleplay;
+    const play: RoleplayPlay = {
+      role: role ?? '',
+      context,
+      decisions: decisions.map((decision) => ({
+        ...decision,
+        options: decision.options.map(({ id, label, target }) => ({
+          id,
+          label,
+          target,
+        })),
+      })),
+    };
+    return ok(play);
+  }
+
+  private roleplayAnswer(request: FakeRequest): FakeReply {
+    const found = this.roleplayOf(request);
+    const body = RoleplayAnswerBodySchema.parse(request.body);
+    const decisions = found?.roleplay.decisions ?? [];
+    const option = decisions
+      .find((d) => d.id === body.decisionId)
+      ?.options.find((o) => o.id === body.optionId);
+    if (!found || !option) return refuse('learningNotFound');
+    if (option.right) found.solved.add(body.decisionId);
+    const answer: RoleplayAnswer = {
+      right: option.right,
+      consequence: option.consequence,
+      why: option.why,
+      finished: decisions.every((d) => found.solved.has(d.id)),
+    };
+    return ok(answer);
   }
 
   // ---- assignments and groups ---------------------------------------------------------------
