@@ -20,6 +20,7 @@ import {
   type AnyEndpoint,
   type AssignCourseCommand,
   type AssignmentDetail,
+  type AssignmentEmailSummary,
   type AssignmentRecipient,
   type AssignmentSummary,
   type BusinessModule,
@@ -96,6 +97,7 @@ export interface LearningPerson {
   readonly userId: string;
   readonly orgId: number | null;
   readonly teamId: number | null;
+  readonly email?: string | null;
 }
 
 /** What the learning service asks the identity service: who calls, and who is in the org. */
@@ -2174,7 +2176,28 @@ export class LearningBackend {
     const detail = this.assignments.find(
       (a) => a.assignment.id === num(request.params['assignmentId']),
     );
-    return detail ? ok(detail) : refuse('resourceNotFound');
+    return detail
+      ? ok({ ...detail, emailSummary: this.emailSummary(detail) })
+      : refuse('resourceNotFound');
+  }
+
+  /** The mock sends a reminder email at once: everyone reminded by hand who has an address got one. */
+  private emailSummary(detail: AssignmentDetail): AssignmentEmailSummary {
+    const reached = this.remindedToday.get(detail.assignment.id);
+    const active = detail.recipients.filter((r) => r.status === 'active');
+    const withEmail = active.filter((r) => this.hasEmail(r.userId));
+    return {
+      emailed: withEmail.filter((r) =>
+        [...(reached ?? [])].some((key) => key.endsWith(`:${r.userId}`)),
+      ).length,
+      withoutEmail: active.length - withEmail.length,
+      notAllowed: 0,
+      failed: 0,
+    };
+  }
+
+  private hasEmail(userId: string): boolean {
+    return !!this.directory.people().find((p) => p.userId === userId)?.email;
   }
 
   private revokeRecipient(request: FakeRequest): FakeReply {
@@ -2311,7 +2334,12 @@ export class LearningBackend {
     );
     due.forEach((r) => reached.add(`${day}:${r.userId}`));
     this.remindedToday.set(key, reached);
-    return ok({ reminded: due.length });
+    const emailExpected = due.filter((r) => this.hasEmail(r.userId)).length;
+    return ok({
+      reminded: due.length,
+      emailExpected,
+      withoutEmail: due.length - emailExpected,
+    });
   }
 
   private revokeAssignment(request: FakeRequest): FakeReply {

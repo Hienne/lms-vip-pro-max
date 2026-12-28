@@ -117,6 +117,29 @@
       vẫn thấy thứ hạng của mình, và XP của bạn vẫn được tính vào đơn vị.
     </p>
   </section>
+  } @if (store.emailReminders$() !== null) {
+  <section uiCard padded class="profile__email" aria-labelledby="profile-email">
+    <h2 id="profile-email">Email nhắc học</h2>
+    <label class="profile__toggle">
+      <input
+        type="checkbox"
+        uiSwitch
+        [checked]="store.emailReminders$()"
+        [disabled]="store.isSavingPreference$()"
+        (change)="store.setEmailReminders($any($event.target).checked)"
+      />
+      Nhận email nhắc hạn
+    </label>
+    <p class="profile__meta">
+      @if (user.email) { Gửi tới {{ user.email }} khi khóa học sắp đến hạn hoặc
+      quá hạn. } @else if (store.readOnly$()) { Bạn chưa có email nên chưa nhận
+      được thư nhắc. Email được đồng bộ từ hệ thống nguồn. } @else { Bạn chưa có
+      email nên chưa nhận được thư nhắc. Thêm email ở phần Thông tin cá nhân. }
+    </p>
+    <p class="profile__meta">
+      Email do quản lý nhắc vẫn được gửi khi bạn tắt lựa chọn này.
+    </p>
+  </section>
   }
 
   <div class="grid-2">

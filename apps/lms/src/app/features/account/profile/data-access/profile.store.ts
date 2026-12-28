@@ -3,7 +3,7 @@ import {
   authV1Endpoints,
   learnerEndpoints,
   type Badge,
-  type LearnerPreferences,
+  type UpdateLearnerPreferencesCommand,
   type UpdateMeCommand,
 } from '@lms/contracts';
 import { registeredIcon, type IconName } from '@lms/ui';
@@ -85,7 +85,7 @@ export class ProfileStore {
   );
 
   private readonly preferenceMutation = serverMutation(
-    (command: LearnerPreferences) =>
+    (command: UpdateLearnerPreferencesCommand) =>
       this.client.call(learnerEndpoints.updateMyPreferences, {
         body: command,
       }),
@@ -111,6 +111,10 @@ export class ProfileStore {
   readonly hasBadges$ = computed(() => this.badgeData.value() !== undefined);
   readonly badgesError$ = this.badgeData.error;
 
+  /** Whether the learner gets deadline emails; null hides the choice (no answer, or a server that sends none). */
+  readonly emailReminders$ = computed(
+    () => this.preferenceData.value()?.emailReminders ?? null,
+  );
   /** A learner has the leaderboard choice once the server has answered; anyone else has none. */
   readonly hasPreferences$ = computed(
     () => this.preferenceData.value() !== undefined,
@@ -123,6 +127,10 @@ export class ProfileStore {
 
   setShowOnLeaderboard(show: boolean): void {
     this.preferenceMutation.run({ showOnLeaderboard: show });
+  }
+
+  setEmailReminders(receive: boolean): void {
+    this.preferenceMutation.run({ emailReminders: receive });
   }
 
   retryBadges(): void {

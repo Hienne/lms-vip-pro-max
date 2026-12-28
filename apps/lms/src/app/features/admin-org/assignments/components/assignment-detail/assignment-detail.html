@@ -40,6 +40,12 @@
         (detail.assignment.reminderDaysBefore ?? 0) + ' ngày' : 'Không nhắc' }}
       </dd>
     </div>
+    @if (emailLine(); as line) {
+    <div class="assignment-detail__wide">
+      <dt>Email nhắc học</dt>
+      <dd>{{ line }}</dd>
+    </div>
+    }
     <div>
       <dt>Giao bởi</dt>
       <dd>

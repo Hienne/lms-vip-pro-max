@@ -42,7 +42,8 @@
     }
   }
 
-  &__preferences {
+  &__preferences,
+  &__email {
     display: grid;
     gap: ui.space(2);
 

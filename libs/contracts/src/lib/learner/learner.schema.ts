@@ -473,12 +473,29 @@ export type UnitLeaderboard = z.infer<typeof UnitLeaderboardSchema>;
 /**
  * `LearnerPreferences`: the learner's own choices. `showOnLeaderboard` false hides the name from other learners'
  * personal leaderboards, whose ranks close up; the learner still sees their own rank and their XP still counts for
- * their unit. The default is visible. The same shape is the body of the update.
+ * their unit. The default is visible. `emailReminders` false stops the automatic deadline emails, not the ones a
+ * manager triggers; it is null or absent when the server does not send reminder emails.
  */
 export const LearnerPreferencesSchema = z.object({
   showOnLeaderboard: z.boolean(),
+  emailReminders: z.boolean().nullish(),
 });
 export type LearnerPreferences = z.infer<typeof LearnerPreferencesSchema>;
+
+/** Changes the given preferences and keeps the others; at least one is required. */
+export const UpdateLearnerPreferencesCommandSchema = z
+  .object({
+    showOnLeaderboard: z.boolean().optional(),
+    emailReminders: z.boolean().optional(),
+  })
+  .refine(
+    (command) =>
+      command.showOnLeaderboard !== undefined ||
+      command.emailReminders !== undefined,
+  );
+export type UpdateLearnerPreferencesCommand = z.infer<
+  typeof UpdateLearnerPreferencesCommandSchema
+>;
 
 /** The XP of each source, read from the ledger; `total` is their sum. A streak earns no XP. */
 export const PointPartsSchema = z.object({
