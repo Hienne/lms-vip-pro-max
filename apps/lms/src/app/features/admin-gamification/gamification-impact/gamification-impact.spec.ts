@@ -55,6 +55,7 @@ const report: ImpactReport = {
   xpBySource: [
     { source: 'LESSON', xp: 1800, learners: 40 },
     { source: 'QUIZ_PASS', xp: 900, learners: 31 },
+    { source: 'ROLEPLAY', xp: 120, learners: 8 },
   ],
   badges: [
     { badgeId: 1, name: 'Khóa học đầu tiên', awarded: 30 },

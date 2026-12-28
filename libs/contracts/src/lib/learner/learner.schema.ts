@@ -492,6 +492,8 @@ export const PointPartsSchema = z.object({
   courses: z.number().int().nonnegative(),
   /** The XP of community answers accepted or marked helpful, capped per day by the server. */
   community: z.number().int().nonnegative(),
+  /** The XP of each Kịch bản finished, once per course; 0 from a server without Nhập vai. */
+  roleplay: z.number().int().nonnegative().default(0),
   /** The net of an admin's corrections; the only part that can be negative. */
   adjustments: z.number().int(),
 });

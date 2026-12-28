@@ -32,6 +32,7 @@ const v2: ConfigVersion = {
   firstTryThresholdPercent: 80,
   communityXp: 12,
   communityDailyCap: 36,
+  roleplayXp: 15,
   levels: ladder,
   createdBy: '000002',
   createdAt: '2026-11-07T10:35:48Z',
@@ -184,6 +185,8 @@ describe('GamificationAdmin', () => {
   it('saves the weights and the ladder as one new version', async () => {
     await open();
     await type(field('Hoàn thành bài học'), '9');
+    expect(field('Hoàn thành nhập vai').value).toBe('15');
+    await type(field('Hoàn thành nhập vai'), '12');
     await type(field('Tên cấp 3'), 'Chuyên viên chính');
     button('Lưu phiên bản mới')?.click();
     await settle();
@@ -197,6 +200,7 @@ describe('GamificationAdmin', () => {
       firstTryThresholdPercent: 80,
       communityXp: 12,
       communityDailyCap: 36,
+      roleplayXp: 12,
       levels: [
         { name: 'Giao dịch viên tập sự', minXp: 0 },
         { name: 'Giao dịch viên', minXp: 200 },
@@ -254,6 +258,9 @@ describe('GamificationAdmin', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('Đang áp dụng');
     expect(rows[0].textContent).toContain('000002');
+    expect(
+      rows[0].querySelector('[data-label="Nhập vai"]')?.textContent?.trim(),
+    ).toBe('15');
     expect(rows[1].textContent).toContain('Mặc định của hệ thống');
   });
 

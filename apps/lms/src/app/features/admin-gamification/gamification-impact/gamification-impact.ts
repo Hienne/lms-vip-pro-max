@@ -35,6 +35,7 @@ const SOURCE_LABEL: Record<ImpactSource['source'], string> = {
   QUIZ_FIRST_TRY_BONUS: 'Thưởng đạt ngay lần đầu',
   COURSE: 'Hoàn thành khóa học',
   COMMUNITY: 'Đóng góp cộng đồng',
+  ROLEPLAY: 'Hoàn thành nhập vai',
   ADJUSTMENT: 'Điều chỉnh của quản trị',
 };
 

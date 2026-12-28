@@ -18,6 +18,7 @@ const command = {
   firstTryThresholdPercent: 90,
   communityXp: 10,
   communityDailyCap: 30,
+  roleplayXp: 0,
   levels: [
     { name: 'Cấp 1', minXp: 0 },
     { name: 'Cấp 2', minXp: 100 },
@@ -25,6 +26,11 @@ const command = {
 };
 
 describe('gamificationEndpoints', () => {
+  it('reads a version of a server that has no Nhập vai weight yet as 0', () => {
+    const [version] = captured.versions;
+    expect(ConfigVersionSchema.parse(version).roleplayXp).toBe(0);
+  });
+
   it('declares the verb and path of every call', () => {
     expect(
       Object.entries(gamificationEndpoints).map(([name, e]) => [

@@ -19,6 +19,7 @@ export interface ConfigFormValue {
   firstTryThresholdPercent: string;
   communityXp: string;
   communityDailyCap: string;
+  roleplayXp: string;
   levels: LevelFormRow[];
 }
 
@@ -36,6 +37,7 @@ export function toConfigCommand(
     firstTryThresholdPercent: asNumber(value.firstTryThresholdPercent),
     communityXp: asNumber(value.communityXp),
     communityDailyCap: asNumber(value.communityDailyCap),
+    roleplayXp: asNumber(value.roleplayXp),
     levels: value.levels.map((level) => ({
       name: level.name,
       minXp: asNumber(level.minXp),
@@ -54,6 +56,7 @@ export function toConfigFormValue(
     firstTryThresholdPercent: String(version?.firstTryThresholdPercent ?? 90),
     communityXp: String(version?.communityXp ?? 0),
     communityDailyCap: String(version?.communityDailyCap ?? 0),
+    roleplayXp: String(version?.roleplayXp ?? 0),
     levels: (version?.levels ?? [{ level: 1, name: '', minXp: 0 }]).map(
       (level) => ({ name: level.name, minXp: String(level.minXp) }),
     ),
@@ -73,6 +76,7 @@ export const ConfigFormSchema = z
     firstTryThresholdPercent: z.string(),
     communityXp: z.string(),
     communityDailyCap: z.string(),
+    roleplayXp: z.string(),
     levels: z.array(z.object({ name: z.string(), minXp: z.string() })),
   })
   .superRefine((value, ctx) => {
