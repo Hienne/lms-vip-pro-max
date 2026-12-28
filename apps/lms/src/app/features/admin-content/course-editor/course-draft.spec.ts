@@ -276,7 +276,7 @@ describe('course draft', () => {
       chapters: [{ ...newChapter(1), lessons: [lesson] }],
     }).filter((c) => !c.ok && !c.optional);
     expect(failing.map((c) => c.label)).toEqual([
-      'Kịch bản Nhập vai đã hoàn chỉnh',
+      'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
     ]);
   });
 
@@ -299,7 +299,10 @@ describe('course draft', () => {
       draftChecks({
         ...toDraftValue(eod),
         chapters: [{ ...newChapter(1), lessons: [lesson] }],
-      }).find((c) => c.label === 'Kịch bản Nhập vai đã hoàn chỉnh')?.ok,
+      }).find(
+        (c) =>
+          c.label === 'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
+      )?.ok,
     ).toBe(false);
   });
 
@@ -387,7 +390,7 @@ describe('course draft', () => {
       'Có tên khóa học và chương trình',
       'Có ít nhất 1 bài học',
       'Mọi bài học có nội dung, đủ tệp hoặc đã chọn bài kiểm tra',
-      'Kịch bản Nhập vai đã hoàn chỉnh',
+      'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
       'Bài kiểm tra cuối khóa đã xuất bản',
       'Đã chọn mức độ khóa học',
     ]);

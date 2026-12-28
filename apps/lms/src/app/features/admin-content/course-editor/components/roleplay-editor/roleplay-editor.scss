@@ -25,6 +25,11 @@
     white-space: normal;
   }
 
+  &__decision-title {
+    @include ui.text(sm);
+    font-weight: ui.weight(semibold);
+  }
+
   &__decision-text {
     @include ui.stack(1);
     min-width: 0;

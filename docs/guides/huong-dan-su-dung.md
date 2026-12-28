@@ -27,6 +27,9 @@ hay nộp bài thi. Khi đang soạn dở, hộp xác nhận rời trang vẫn �
 3. **Học theo mục lục.** Chọn bài ở cây nội dung; dùng **Quay lại / Tiếp theo** để chuyển. PDF hỗ trợ cuộn
    và nút chuyển trang. Video/PDF/SCORM lưu tiến độ ngầm để tiếp tục lần sau; không cần bấm lưu thủ công.
    Trong SCORM, dùng các điều khiển của bài giảng; kết quả được đồng bộ về bài học.
+   Khối Mô phỏng luồng có thể có thêm chế độ **Nhập vai**: đọc bối cảnh, bấm **Bắt đầu**, luồng tự chạy và dừng
+   ở mỗi quyết định để bạn chọn việc cần làm rồi bấm **Thực hiện**. Chọn chưa đúng thì xem hậu quả, lý do và
+   **Thử lại bước này**. Tải lại trang thì chơi từ đầu, các quyết định đã giải vẫn được tính.
 4. **Theo dõi hạn.** Xem vùng sắp đến hạn trên trang học hoặc bấm chuông. Nhắc hạn có tên khóa và nút
    **Xem khóa học**. Lượt giao đã thu hồi/khóa ngừng hoạt động chỉ giữ thông tin lịch sử. Nếu BE chưa cấp
    ngữ cảnh khóa, liên kết tạm đưa về **danh sách khóa học** để tra cứu.
@@ -59,6 +62,13 @@ hay nộp bài thi. Khi đang soạn dở, hộp xác nhận rời trang vẫn �
    trong thư viện**, gõ từ khóa ngay bên trong rồi chọn một bài. Toàn bộ danh sách trong phạm vi quản lý được
    tải qua các trang API; giao diện không phân trang. Tìm kiếm hỗ trợ không dấu, không tạo request mỗi lần gõ.
    Nếu tải thư viện lỗi, dùng **Thử lại** tại thông báo lỗi. Lưu bài học rồi tiếp tục bước 3.
+   Với khối Mô phỏng luồng, mục **Nhập vai** bên dưới trình dựng cho phép viết Kịch bản: bấm **Bật Nhập vai**,
+   chọn Vai, viết bối cảnh rồi thêm quyết định. Mỗi quyết định gắn với một bước, có 2-5 lựa chọn, một đáp án
+   đúng, hậu quả và lý do cho từng lựa chọn; bước không do Vai thực hiện cần một Tình huống. **Xem thử** chơi
+   ngay kịch bản chưa lưu, không ghi kết quả. Bật **Cần hoàn thành nhập vai** nếu khối chỉ xong khi học viên
+   giải hết quyết định. Kịch bản còn thiếu vẫn lưu nháp được nhưng không xuất bản được. Khi có học viên trả lời,
+   **Kết quả của học viên** cho biết số người trả lời, tỷ lệ đúng ngay lần đầu và lựa chọn sai nhiều nhất,
+   không có tên học viên.
 6. **Tạo khóa — Bài thi & điều kiện.** Ở **Bài kiểm tra dùng để xét hoàn thành**, giữ Không yêu cầu,
    chọn bài đã có hoặc chọn **Tạo mới bài thi cuối khóa**. Với bài mới, nhập cấu hình và chọn câu hỏi từ
    chương trình; **Tiếp theo** lưu bài thi và liên kết khóa theo luồng của form. Kiểm tra điểm đạt, điều
@@ -106,7 +116,7 @@ bước; các bước không được cấp quyền sẽ tự bỏ qua. Mỗi va
 12. **Điều phối cộng đồng** (`/community/moderation`): tìm nội dung cần xem xét, mở chi tiết trước khi
     xử lý; kiểm tra lý do và xác nhận nếu được yêu cầu.
 13. **Điểm thưởng và huy hiệu** (`/admin/gamification`): rà soát quy tắc XP, cấp độ, huy hiệu và lịch làm
-    việc trước khi lưu cấu hình.
+    việc trước khi lưu cấu hình. **Hoàn thành nhập vai** mặc định là 0, tức chưa cộng XP cho Nhập vai.
 14. **Hồ sơ và xem lại hướng dẫn** (`/profile`): mở menu tài khoản → Hướng dẫn sử dụng để chọn lại lộ
     trình phù hợp. Dùng Bỏ qua hoặc Esc để trở về thao tác bình thường.
 

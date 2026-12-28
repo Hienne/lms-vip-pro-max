@@ -577,7 +577,7 @@ export function draftChecks(
     )
       ? [
           {
-            label: 'Kịch bản Nhập vai đã hoàn chỉnh',
+            label: 'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
             ok: lessons.every((l) => !scenarioProblem(l)),
             step: 1,
           },
