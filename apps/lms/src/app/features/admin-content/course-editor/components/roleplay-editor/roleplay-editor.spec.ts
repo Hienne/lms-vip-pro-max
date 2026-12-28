@@ -136,6 +136,28 @@ describe('RoleplayEditor', () => {
     expect(page.button('Bật Nhập vai')).toBeTruthy();
   });
 
+  it('attaches, edits and removes a Tình huống', async () => {
+    const page = await render(NAPAS_ROLEPLAY);
+    page.el
+      .querySelector<HTMLButtonElement>('.roleplay-editor__toggle')!
+      .click();
+    await page.fixture.whenStable();
+    const toggle = () =>
+      page.el.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    toggle().click();
+    await page.fixture.whenStable();
+    expect(page.el.textContent).toContain('chưa có tên.');
+    await page.fill('Tên tình huống', 'Core quá tải');
+    await page.fill('Nội dung tình huống', 'Yêu cầu bị trả lại.');
+    expect(page.value()!.decisions[0].situation).toEqual({
+      title: 'Core quá tải',
+      text: 'Yêu cầu bị trả lại.',
+    });
+    toggle().click();
+    await page.fixture.whenStable();
+    expect(page.value()!.decisions[0].situation).toBeNull();
+  });
+
   it('deletes a decision and an option', async () => {
     const page = await render(NAPAS_ROLEPLAY);
     page.el

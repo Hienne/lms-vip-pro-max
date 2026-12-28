@@ -159,6 +159,26 @@ describe('FlowRoleplay', () => {
     expect(page.text()).toContain('Đến lượt Core Banking');
   });
 
+  it('warns of a Tình huống, and runs the step it held once it is handled', async () => {
+    const page = await render();
+    await page.press('Bắt đầu');
+    for (const index of [0, 1]) {
+      await page.advance();
+      await page.solve(index);
+    }
+    await page.advance();
+    const { situation, step } = NAPAS_ROLEPLAY.decisions[2];
+    const alert = page.el.querySelector('ui-alert')!;
+    expect(page.text(alert)).toContain(`Tình huống: ${situation!.title}`);
+    expect(page.text(alert)).toContain(situation!.text);
+
+    await page.solve(2);
+    const held = NAPAS_FLOW.steps.findIndex((s) => s.id === step);
+    expect(page.text()).toContain(NAPAS_FLOW.steps[held].title);
+    await page.press('Bước tiếp');
+    expect(page.text()).toContain(NAPAS_FLOW.steps[held + 1].title);
+  });
+
   it('moves focus to the new heading, but never out of another field', async () => {
     const page = await render();
     await page.press('Bắt đầu');
