@@ -42,6 +42,8 @@ import { ChatWidget } from '../../../layout/chat-widget/chat-widget';
 import { Toaster } from '@lms/ui';
 import { KeptDrafts } from '../../../core/session/kept-drafts';
 import { CourseEditor, KEPT_DRAFT_TITLE, RESTORE_LABEL } from './course-editor';
+import { CourseEditorStore } from './data-access/course-editor.store';
+import { toSaveDraftCommand, type CourseDraftValue } from './course-draft';
 import { POLL_MS, SERVER_RETRY_MS } from './data-access/chunked-upload';
 import { digestOf, FakeHasher } from './data-access/fake-hasher.testing';
 import { KeptUploads } from './data-access/kept-uploads.storage';
@@ -2995,6 +2997,42 @@ describe('CourseEditor', () => {
         expect(lessons[1].blocks[1].assets).toHaveLength(1);
       });
 
+      it('attaches an upload that ends after a save to its block, even once the lesson has moved', async () => {
+        const drawer = await startPdfUpload();
+        await tap(screen.button('Lưu', drawer));
+        await addSecondLesson(true);
+        // The footer waits for uploads, but a lesson edited while the AI writes is saved at once.
+        const editor = screen.page<CourseEditor>() as unknown as {
+          store: CourseEditorStore;
+          draftValue: () => CourseDraftValue;
+        };
+        const { expectedVersion: _, ...command } = toSaveDraftCommand(
+          editor.draftValue(),
+          0,
+        );
+        editor.store.save(command);
+        await advance(100);
+        const block = () =>
+          editor
+            .draftValue()
+            .chapters[0].lessons.flatMap((l) => l.blocks)
+            .find((b) => b.blockType === 'pdf')!;
+        const saved = block().id;
+        expect(saved).toEqual(expect.any(Number));
+
+        await moveFirstDown(true);
+        await finishUploads();
+
+        expect(block()).toMatchObject({ id: saved });
+        expect(block().assets).toHaveLength(1);
+        await screen.click(screen.button('Lưu nháp'));
+        const sent = (
+          screen.lastCall(courseEndpoints.saveDraft)?.body as SaveDraftCommand
+        ).chapters[0].lessons[1].blocks[1];
+        expect(sent).toMatchObject({ blockId: saved, blockType: 'pdf' });
+        expect(sent.assets).toHaveLength(1);
+      });
+
       it('offers an interrupted upload on the moved lesson after a save and a reload', async () => {
         await screen.open('/admin/courses/6/edit');
         await step('Nội dung khóa học');
@@ -3241,6 +3279,21 @@ describe('CourseEditor', () => {
     });
 
     describe('the outline rows', () => {
+      it('name who changed a lesson last once it is saved, and nobody before', async () => {
+        await screen.open('/admin/courses/6/edit');
+        await step('Nội dung khóa học');
+        await screen.click(screen.button('Thêm bài học'));
+        await screen.click(screen.button('Văn bản', screen.drawer()!));
+        await screen.click(screen.button('Lưu', screen.drawer()!));
+        expect(screen.text()).not.toContain('Sửa lần cuối bởi');
+
+        await screen.click(screen.button('Lưu nháp'));
+
+        expect(screen.text()).toMatch(
+          /Sửa lần cuối bởi \S.*, \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}/,
+        );
+      });
+
       const lessonRow = () =>
         screen.el.querySelector<HTMLElement>('ui-sortable-item')!;
       const iconButtons = (row: HTMLElement) =>

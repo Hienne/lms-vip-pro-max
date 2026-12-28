@@ -52,6 +52,9 @@ import {
   emptyDraftValue,
   draftChecks,
   mergeLive,
+  dropUnknownIds,
+  keepRowKeys,
+  sameDraft,
   toDraftValue,
   toSaveDraftCommand,
   withAsset,
@@ -78,7 +81,7 @@ export const KEPT_DRAFT_TITLE =
   'Có thay đổi chưa lưu từ trước khi phiên đăng nhập hết hạn.';
 export const RESTORE_LABEL = 'Khôi phục';
 
-/** The draft without its row keys, to tell whether the author changed anything. */
+/** The draft with its rows' ids but not their keys, to tell whether the author changed anything. */
 const fingerprint = (value: CourseDraftValue) =>
   JSON.stringify([value.code, toSaveDraftCommand(value, 0)]);
 
@@ -93,8 +96,8 @@ interface ModelSource {
 
 /**
  * The course editor (the mockup's `courseWizard`): four steps over one draft, saved whole. The
- * draft is this page's form model, read again from the server after every save because the
- * server renumbers the tree. Assigning moved to the assignments screen.
+ * draft is this page's form model, read again from the server after every save because a new row
+ * gets its id there. Assigning moved to the assignments screen.
  */
 @Component({
   selector: 'app-course-editor',
@@ -200,8 +203,12 @@ export class CourseEditor implements HasUnsavedChanges {
     previous: { source: ModelSource; value: CourseDraftValue } | undefined,
   ): CourseDraftValue {
     if (!detail) return emptyDraftValue();
-    const fresh = toDraftValue(detail);
     const before = previous?.source.detail;
+    const sameCourse = !before || before.course.id === detail.course.id;
+    const fresh =
+      previous && sameCourse
+        ? keepRowKeys(previous.value, toDraftValue(detail))
+        : toDraftValue(detail);
     const followsAi =
       !!before &&
       before.course.id === detail.course.id &&
@@ -286,12 +293,13 @@ export class CourseEditor implements HasUnsavedChanges {
     const kept = this.keptDrafts.take<CourseDraftValue>(
       this.store.keptDraftKey$(),
     );
-    if (!kept || fingerprint(kept.value) === fingerprint(this.draftValue())) {
-      return;
-    }
+    if (!kept) return;
+    // The draft may have been saved, or opened anew, elsewhere since: only its own ids are sent.
+    const value = dropUnknownIds(kept.value, this.draftValue());
+    if (sameDraft(value, this.draftValue())) return;
     this.toaster.offer(KEPT_DRAFT_TITLE, {
       label: RESTORE_LABEL,
-      run: () => this.model.set(kept.value),
+      run: () => this.model.set(value),
     });
   }
 
@@ -590,7 +598,7 @@ export class CourseEditor implements HasUnsavedChanges {
     };
     if (newExam) {
       this.store.saveLessonExam(updated, target, newExam, (saved) =>
-        this.model.set(toDraftValue(saved)),
+        this.model.set(keepRowKeys(updated, toDraftValue(saved))),
       );
       return;
     }

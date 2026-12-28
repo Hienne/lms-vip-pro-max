@@ -30,6 +30,8 @@ import {
   type CourseDetail,
   type CourseShare,
   type LearnerCourse,
+  type LessonDetail,
+  type LessonInput,
   type LearnerCourseDetail,
   type LearnerFacets,
   type LearningPath,
@@ -922,10 +924,14 @@ export class LearningBackend {
     };
     // The draft is written like a save: its title wins over `title`, and the tree is stored whole.
     const detail = command.draft
-      ? this.writeDraft(empty, {
-          ...command.draft,
-          title: command.draft.title ?? command.title,
-        })
+      ? this.writeDraft(
+          empty,
+          {
+            ...command.draft,
+            title: command.draft.title ?? command.title,
+          },
+          this.callerName(request),
+        )
       : empty;
     this.courses.push({
       course: { ...detail.course },
@@ -995,7 +1001,7 @@ export class LearningBackend {
         },
       },
       this.toInput(base),
-      true,
+      { fromSource: true },
     );
     return ok(this.latest(record));
   }
@@ -1004,55 +1010,106 @@ export class LearningBackend {
   private toInput(detail: CourseDetail): ChapterInput[] {
     return detail.chapters.map((c) => ({
       title: c.chapter.title,
-      lessons: c.lessons.map((l) => ({
-        title: l.lesson.title,
-        lessonType: l.lesson.lessonType,
-        scormPackageId: l.lesson.scormPackageId ?? null,
-        scormCompletionRule: l.lesson.scormCompletionRule ?? null,
-        ...(l.lesson.quizId ? { quizId: l.lesson.quizId } : {}),
-        estimatedDurationSeconds: l.lesson.estimatedDurationSeconds ?? 0,
-        isRequired: l.lesson.isRequired ?? true,
-        blocks: l.blocks.map((b) => ({
-          blockType: b.block.blockType,
-          title: b.block.title,
-          body: b.block.body ?? undefined,
-          bodyFormat: b.block.bodyFormat ?? undefined,
-          completionMode: b.block.completionMode,
-          completionThreshold: b.block.completionThreshold ?? undefined,
-          isRequired: b.block.isRequired ?? true,
-          assets: b.assets.map((a) => ({
-            assetId: a.asset.id,
-            usage: a.usage.usage,
-          })),
-          steps: b.steps.map((s) => ({
-            title: s.title,
-            description: s.description ?? undefined,
-          })),
-          videoChapters: b.block.videoChapters,
-          transcript: b.block.transcript,
-          allowSeeking: b.block.allowSeeking,
-          flow: b.block.flow ?? undefined,
-          roleplay: b.block.roleplay ?? undefined,
-        })),
-      })),
+      lessons: c.lessons.map((l) => this.toLessonInput(l)),
     }));
   }
 
+  private toLessonInput(l: LessonDetail): LessonInput {
+    return {
+      title: l.lesson.title,
+      lessonType: l.lesson.lessonType,
+      scormPackageId: l.lesson.scormPackageId ?? null,
+      scormCompletionRule: l.lesson.scormCompletionRule ?? null,
+      ...(l.lesson.quizId ? { quizId: l.lesson.quizId } : {}),
+      estimatedDurationSeconds: l.lesson.estimatedDurationSeconds ?? 0,
+      isRequired: l.lesson.isRequired ?? true,
+      blocks: l.blocks.map((b) => ({
+        blockType: b.block.blockType,
+        title: b.block.title,
+        body: b.block.body ?? undefined,
+        bodyFormat: b.block.bodyFormat ?? undefined,
+        completionMode: b.block.completionMode,
+        completionThreshold: b.block.completionThreshold ?? undefined,
+        isRequired: b.block.isRequired ?? true,
+        assets: b.assets.map((a) => ({
+          assetId: a.asset.id,
+          usage: a.usage.usage,
+          caption: a.usage.caption ?? undefined,
+          altText: a.usage.altText ?? undefined,
+        })),
+        steps: b.steps.map((s) => ({
+          title: s.title,
+          description: s.description ?? undefined,
+        })),
+        videoChapters: b.block.videoChapters,
+        transcript: b.block.transcript,
+        allowSeeking: b.block.allowSeeking,
+        flow: b.block.flow ?? undefined,
+        roleplay: b.block.roleplay ?? undefined,
+      })),
+    };
+  }
+
+  private callerName(request: FakeRequest): string | null {
+    const id = this.directory.callerId(request);
+    return this.directory.nameOf('user', id) ?? null;
+  }
+
+  /** Every id the command sends is a row of this draft, sent once; otherwise nothing is saved. */
+  private requireOwnRows(
+    draft: CourseDetail,
+    chapters: readonly ChapterInput[],
+  ): void {
+    const own = (
+      sent: readonly (number | undefined)[],
+      saved: readonly number[],
+    ) => {
+      const ids = sent.filter((id) => id !== undefined);
+      if (
+        new Set(ids).size !== ids.length ||
+        ids.some((id) => !saved.includes(id))
+      )
+        refuse('invalidReference');
+    };
+    const saved = draft.chapters.flatMap((c) => c.lessons);
+    const sent = chapters.flatMap((c) => c.lessons);
+    own(
+      chapters.map((c) => c.chapterId),
+      draft.chapters.map((c) => c.chapter.id),
+    );
+    own(
+      sent.map((l) => l.lessonId),
+      saved.map((l) => l.lesson.id),
+    );
+    own(
+      sent.flatMap((l) => l.blocks.map((b) => b.blockId)),
+      saved.flatMap((l) => l.blocks.map((b) => b.block.id)),
+    );
+  }
+
   /**
-   * A revision with a new tree: every chapter, lesson and block gets a new id, as the backend
-   * does. `fromSource` links each row to the one at the same place in `base` (a cloned draft).
+   * A revision with the given tree, as the backend saves it: a row sent with its id keeps it, any
+   * other gets a new one. A saved lesson keeps its version, time and last editor while its content
+   * is the same; `editor` is named on the others. `fromSource` links each row to the one at the
+   * same place in `base` (a cloned draft).
    */
   private rebuild(
     base: CourseDetail,
     chapters: readonly ChapterInput[],
-    fromSource: boolean,
+    {
+      fromSource = false,
+      editor = null,
+    }: { fromSource?: boolean; editor?: string | null } = {},
   ): CourseDetail {
     const revisionId = base.revision.id;
     const stamp = { rowVersion: 0, createTime: now(), updateTime: now() };
+    const savedLessons = new Map(
+      base.chapters.flatMap((c) => c.lessons).map((l) => [l.lesson.id, l]),
+    );
     return {
       ...base,
       chapters: chapters.map((chapter, ci) => {
-        const chapterId = this.id();
+        const chapterId = chapter.chapterId ?? this.id();
         const sourceChapter = fromSource ? base.chapters[ci] : undefined;
         return {
           chapter: {
@@ -1064,9 +1121,10 @@ export class LearningBackend {
             ...stamp,
           },
           lessons: chapter.lessons.map((lesson, li) => {
-            const lessonId = this.id();
+            const lessonId = lesson.lessonId ?? this.id();
+            const saved = savedLessons.get(lessonId);
             const sourceLesson = sourceChapter?.lessons[li];
-            return {
+            const written: LessonDetail = {
               lesson: {
                 id: lessonId,
                 chapterId,
@@ -1081,11 +1139,16 @@ export class LearningBackend {
                 estimatedDurationSeconds: lesson.estimatedDurationSeconds,
                 isRequired: lesson.isRequired ?? true,
                 sortNo: li + 1,
-                sourceLessonId: sourceLesson?.lesson.id ?? null,
+                sourceLessonId:
+                  sourceLesson?.lesson.id ??
+                  saved?.lesson.sourceLessonId ??
+                  null,
+                aiState: saved?.lesson.aiState,
+                lastEditedBy: editor,
                 ...stamp,
               },
               blocks: lesson.blocks.map((block, bi) => {
-                const blockId = this.id();
+                const blockId = block.blockId ?? this.id();
                 return {
                   block: {
                     id: blockId,
@@ -1138,6 +1201,22 @@ export class LearningBackend {
                 };
               }),
             };
+            if (!saved) return written;
+            const unchanged =
+              JSON.stringify(this.toLessonInput(saved)) ===
+              JSON.stringify(this.toLessonInput(written));
+            const { rowVersion, createTime, updateTime, lastEditedBy } =
+              saved.lesson;
+            return {
+              ...written,
+              lesson: {
+                ...written.lesson,
+                createTime,
+                ...(unchanged
+                  ? { rowVersion, updateTime, lastEditedBy }
+                  : { rowVersion: rowVersion + 1 }),
+              },
+            };
           }),
         };
       }),
@@ -1161,7 +1240,7 @@ export class LearningBackend {
     const command = request.body as SaveDraftCommand;
     if (command.expectedVersion !== draft.revision.rowVersion)
       refuse('stateConflict');
-    record.draft = this.writeDraft(draft, command);
+    record.draft = this.writeDraft(draft, command, this.callerName(request));
     record.course.updateTime = now();
     return ok(this.latest(record));
   }
@@ -1170,7 +1249,9 @@ export class LearningBackend {
   private writeDraft(
     draft: CourseDetail,
     command: Omit<SaveDraftCommand, 'expectedVersion'>,
+    editor: string | null,
   ): CourseDetail {
+    this.requireOwnRows(draft, command.chapters);
     const revision = {
       ...draft.revision,
       programId: command.programId ?? null,
@@ -1184,7 +1265,9 @@ export class LearningBackend {
       rowVersion: draft.revision.rowVersion + 1,
       updateTime: now(),
     };
-    const saved = this.rebuild({ ...draft, revision }, command.chapters, false);
+    const saved = this.rebuild({ ...draft, revision }, command.chapters, {
+      editor,
+    });
     return {
       ...saved,
       objectives: command.objectives.map((description, index) => ({
@@ -1417,7 +1500,6 @@ export class LearningBackend {
         })),
       },
       this.toInput(base),
-      false,
     );
     this.courses.push({ course, published: null, draft });
     return ok(draft);

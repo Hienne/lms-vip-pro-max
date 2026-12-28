@@ -1895,8 +1895,8 @@ export class CourseEditorStore {
 
   /**
    * Keeps every kept upload's place on its block. A running upload knows its block; one a reload
-   * stopped is taken to belong to the block that sits at its place now. After a save the draft's
-   * keys are new, so the owners are found again by place.
+   * stopped is taken to belong to the block that sits at its place now. When the page shows a draft
+   * read anew the keys are new, so the owners are found again by place.
    */
   private followBlocks(
     positions: ReadonlyMap<string, string>,
@@ -1914,7 +1914,7 @@ export class CourseEditorStore {
       positions.has(key),
     );
     if (this.keptOwners.size && !placed.length && positions.size) {
-      // The draft was read again after a save: every key is new.
+      // Every key is new: the page shows a draft it did not hold before.
       this.keptOwners.clear();
     }
     const keyAt = new Map(

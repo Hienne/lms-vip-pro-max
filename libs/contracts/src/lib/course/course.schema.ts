@@ -7,9 +7,9 @@ import { RatingSummarySchema } from '../feedback/feedback.schema';
 
 // Mirrors the backend's course authoring endpoints (/api/v1/courses, /api/v1/instructor,
 // /api/v1/learning-assets). A course has revisions: one draft at a time and the published ones,
-// which are frozen. A draft is saved whole: chapters, lessons and blocks are not edited one by one,
-// and every save issues new ids for them (order follows the arrays). Every row carries
-// `rowVersion`, sent back as `expectedVersion`.
+// which are frozen. A draft is saved whole: chapters, lessons and blocks are not edited one by one
+// (order follows the arrays). A row sent with its id keeps it, one without an id is new, and a row
+// left out is deleted. Every row carries `rowVersion`, sent back as `expectedVersion`.
 //
 // Status fields the backend has not enumerated yet (`lifecycleStatus`, `publicationState`,
 // `learningStatus`, a revision's `state`, a share's or an asset's `status`) are plain strings until
@@ -201,6 +201,11 @@ export const CourseLessonSchema = z.object({
   updateTime: BackendDateTimeSchema.nullish(),
   /** Set for a lesson the AI manages; read-only, the server keeps it (a save never sends it). */
   aiState: LessonAiStateSchema.nullish(),
+  /**
+   * The full name of whoever changed the lesson last, at `updateTime`; read-only. `null` for a
+   * learner, and for a lesson copied from the previous revision that nobody has changed since.
+   */
+  lastEditedBy: z.string().nullish(),
 });
 export type CourseLesson = z.infer<typeof CourseLessonSchema>;
 
@@ -489,6 +494,8 @@ export const StepInputSchema = z.object({
 export type StepInput = z.infer<typeof StepInputSchema>;
 
 export const BlockInputSchema = z.object({
+  /** The saved block of this draft the row is; left out for a new one. */
+  blockId: z.number().int().positive().optional(),
   blockType: BlockTypeSchema,
   title: z.string().max(COURSE_LIMITS.title),
   body: z.string().max(COURSE_LIMITS.body).optional(),
@@ -529,6 +536,8 @@ export const BlockInputSchema = z.object({
 export type BlockInput = z.infer<typeof BlockInputSchema>;
 
 export const LessonInputSchema = z.object({
+  /** The saved lesson of this draft the row is, in whichever chapter; left out for a new one. */
+  lessonId: z.number().int().positive().optional(),
   title: z.string().max(COURSE_LIMITS.title),
   lessonType: LessonTypeSchema,
   estimatedDurationSeconds: z.number().min(0).max(COURSE_LIMITS.lessonSeconds),
@@ -542,14 +551,17 @@ export const LessonInputSchema = z.object({
 export type LessonInput = z.infer<typeof LessonInputSchema>;
 
 export const ChapterInputSchema = z.object({
+  /** The saved chapter of this draft the row is; left out for a new one. */
+  chapterId: z.number().int().positive().optional(),
   title: z.string().max(COURSE_LIMITS.title),
   lessons: z.array(LessonInputSchema).max(COURSE_LIMITS.items),
 });
 export type ChapterInput = z.infer<typeof ChapterInputSchema>;
 
 /**
- * Replaces the whole draft tree (`DraftRequest`). `expectedVersion` is the draft revision's
- * `rowVersion`; read the tree again after a save, since its ids change.
+ * Saves the whole draft tree (`DraftRequest`). `expectedVersion` is the draft revision's
+ * `rowVersion`. Rows are matched by the ids sent; an id of another draft, or one sent twice, is
+ * refused (`LEARNING-INVALID_REFERENCE`) and nothing is saved.
  */
 export const SaveDraftCommandSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),

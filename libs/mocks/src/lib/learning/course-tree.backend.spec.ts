@@ -124,6 +124,75 @@ describe('video chapters and transcript in the course tree of the mock backend',
     ).toBe(true);
   });
 
+  describe('the ids of a saved tree', () => {
+    const withIds = (detail: CourseDetail): SaveDraftCommand => {
+      const command = saveCommand(detail, true);
+      return {
+        ...command,
+        chapters: command.chapters.map((chapter, ci) => ({
+          ...chapter,
+          chapterId: detail.chapters[ci].chapter.id,
+          lessons: chapter.lessons.map((lesson, li) => ({
+            ...lesson,
+            lessonId: detail.chapters[ci].lessons[li].lesson.id,
+            blocks: lesson.blocks.map((block, bi) => ({
+              ...block,
+              blockId: detail.chapters[ci].lessons[li].blocks[bi].block.id,
+            })),
+          })),
+        })),
+      };
+    };
+    const send = (detail: CourseDetail, body: SaveDraftCommand) =>
+      call(courseEndpoints.saveDraft, {
+        params: { courseId: '1', revisionId: String(detail.revision.id) },
+        body,
+      }).body;
+    const lessons = (detail: CourseDetail) =>
+      detail.chapters.flatMap((c) => c.lessons).map((l) => l.lesson);
+
+    it('stay, and only a changed lesson names its editor', () => {
+      // The helper leaves some fields out, so the first save settles them.
+      const opened = open();
+      const draft = CourseDetailSchema.parse(
+        send(opened, withIds(opened)).data,
+      );
+      const command = withIds(draft);
+      command.chapters[0].lessons[0].title = 'Tên mới';
+
+      const saved = CourseDetailSchema.parse(send(draft, command).data);
+
+      expect(lessons(saved).map((l) => l.id)).toEqual(
+        lessons(opened).map((l) => l.id),
+      );
+      expect(lessons(saved).map((l) => l.sourceLessonId)).toEqual(
+        lessons(opened).map((l) => l.sourceLessonId),
+      );
+      expect(lessons(saved)[0].lastEditedBy).toBeTruthy();
+      expect(lessons(saved)[0].rowVersion).toBe(
+        lessons(draft)[0].rowVersion + 1,
+      );
+      expect(lessons(saved)[1]).toEqual(lessons(draft)[1]);
+    });
+
+    it('are refused when unknown or sent twice, and nothing is saved', () => {
+      const draft = open();
+      const foreign = withIds(draft);
+      foreign.chapters[0].lessons[0].lessonId = 999999;
+      const twice = withIds(draft);
+      twice.chapters[0].lessons[1].lessonId =
+        twice.chapters[0].lessons[0].lessonId;
+
+      for (const command of [foreign, twice]) {
+        expect(send(draft, command)).toMatchObject({
+          status: 'ERROR',
+          messageCode: 'LEARNING-INVALID_REFERENCE',
+        });
+      }
+      expect(open()).toEqual(draft);
+    });
+  });
+
   it('copies them into a new draft', () => {
     expect(videoOf(open()).videoChapters).toEqual(
       ARCHITECTURE_VIDEO.videoChapters,

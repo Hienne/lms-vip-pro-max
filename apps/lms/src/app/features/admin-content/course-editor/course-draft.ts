@@ -23,8 +23,9 @@ import { roleplayProblems } from './roleplay-problems';
 import type { IconName } from '@lms/ui';
 
 // The course editor's form model and its adapters. The backend saves the whole tree at once and
-// issues new ids on every save, so the editor keys rows with its own `key`, and every save is
-// followed by a fresh read that becomes the new model.
+// matches its rows by id, so a saved row carries its `id` back and a new one has none. The editor
+// keys rows with its own `key`, since a new row has no id until it is saved. Every save is followed
+// by a fresh read that becomes the new model.
 
 /** A draft as a command carries it: a save without its version. */
 type DraftContent = Omit<SaveDraftCommand, 'expectedVersion'>;
@@ -43,6 +44,8 @@ export interface StepValue {
 
 export interface BlockValue {
   readonly key: string;
+  /** The saved block this row shows; none for a block not saved yet. */
+  readonly id?: number;
   readonly blockType: BlockType;
   readonly title: string;
   /** Formatted content for a text block, or the caption of an image. */
@@ -79,12 +82,18 @@ export interface LessonValue {
   readonly scormPackageId?: number | null;
   readonly scormCompletionRule?: ScormCompletionRule | null;
   readonly minutes: number;
+  /** The saved duration; sent back while `minutes` still shows it, so rounding is not an edit. */
+  readonly seconds?: number;
   readonly isRequired: boolean;
   readonly blocks: readonly BlockValue[];
+  /** Who last changed the saved lesson, and when; none when the server names nobody. */
+  readonly lastEdit?: { readonly by: string; readonly at: string };
 }
 
 export interface ChapterValue {
   readonly key: string;
+  /** The saved chapter this row shows; none for a chapter not saved yet. */
+  readonly id?: number;
   readonly title: string;
   readonly lessons: readonly LessonValue[];
 }
@@ -166,7 +175,7 @@ export function withAsset<B extends Pick<BlockValue, 'blockType' | 'assets'>>(
   };
 }
 
-/** A row key the editor owns; the server's ids change on every save. */
+/** A row key the editor owns: a new row has no server id until it is saved. */
 export const newKey = (): string => `k${++lastKey}`;
 
 export function newBlock(blockType: BlockType): BlockValue {
@@ -210,6 +219,7 @@ function toBlockValue({ block, assets, steps }: BlockDetail): BlockValue {
   const caption = assets.find((a) => a.usage.usage === 'image')?.usage.caption;
   return {
     key: newKey(),
+    id: block.id,
     blockType: block.blockType,
     title: block.title,
     body: block.blockType === 'image' ? (caption ?? '') : (block.body ?? ''),
@@ -242,6 +252,7 @@ function toBlockValue({ block, assets, steps }: BlockDetail): BlockValue {
 }
 
 function toLessonValue({ lesson, blocks }: LessonDetail): LessonValue {
+  const seconds = lesson.estimatedDurationSeconds ?? 0;
   return {
     key: newKey(),
     id: lesson.id,
@@ -250,9 +261,13 @@ function toLessonValue({ lesson, blocks }: LessonDetail): LessonValue {
     scormPackageId: lesson.scormPackageId ?? null,
     scormCompletionRule: lesson.scormCompletionRule ?? 'completed_or_passed',
     quizId: lesson.lessonType === 'quiz' ? (lesson.quizId ?? null) : null,
-    minutes: Math.round((lesson.estimatedDurationSeconds ?? 0) / 60),
+    minutes: Math.round(seconds / 60),
+    seconds,
     isRequired: lesson.isRequired ?? true,
     blocks: blocks.map(toBlockValue),
+    ...(lesson.lastEditedBy && lesson.updateTime
+      ? { lastEdit: { by: lesson.lastEditedBy, at: lesson.updateTime } }
+      : {}),
   };
 }
 
@@ -292,13 +307,106 @@ export function toDraftValue(detail: CourseDetail): CourseDraftValue {
     finalQuizId: detail.finalQuizId ? String(detail.finalQuizId) : '',
     chapters: detail.chapters.map(({ chapter, lessons }) => ({
       key: newKey(),
+      id: chapter.id,
       title: chapter.title,
       lessons: lessons.map(toLessonValue),
     })),
   };
 }
 
+/**
+ * The draft just read, under the row keys the editor already uses: a saved row by its id, and a
+ * row that was new by its place, where its first save put it. An upload still running on a block
+ * then finds the block after a save. `shown` is the form the draft replaces.
+ */
+export function keepRowKeys(
+  shown: CourseDraftValue,
+  fresh: CourseDraftValue,
+): CourseDraftValue {
+  const keyById = (rows: readonly { id?: number; key: string }[]) =>
+    new Map(rows.map((row) => [row.id, row.key] as const));
+  const lessons = shown.chapters.flatMap((c) => c.lessons);
+  const chapterKeys = keyById(shown.chapters);
+  const lessonKeys = keyById(lessons);
+  const blockKeys = keyById(lessons.flatMap((l) => l.blocks));
+  const keyOf = <Row extends { id?: number; key: string; title: string }>(
+    row: Row,
+    keys: ReadonlyMap<number | undefined, string>,
+    atPlace: Row | undefined,
+  ): string =>
+    keys.get(row.id) ??
+    (atPlace && !atPlace.id && atPlace.title.trim() === row.title
+      ? atPlace.key
+      : row.key);
+  return {
+    ...fresh,
+    chapters: fresh.chapters.map((chapter, ci) => {
+      const wasChapter = shown.chapters[ci];
+      return {
+        ...chapter,
+        key: keyOf(chapter, chapterKeys, wasChapter),
+        lessons: chapter.lessons.map((lesson, li) => {
+          const wasLesson = wasChapter?.lessons[li];
+          return {
+            ...lesson,
+            key: keyOf(lesson, lessonKeys, wasLesson),
+            blocks: lesson.blocks.map((block, bi) => {
+              const wasBlock = wasLesson?.blocks[bi];
+              return {
+                ...block,
+                key: keyOf(
+                  block,
+                  blockKeys,
+                  wasBlock?.blockType === block.blockType
+                    ? wasBlock
+                    : undefined,
+                ),
+              };
+            }),
+          };
+        }),
+      };
+    }),
+  };
+}
+
+/**
+ * `value` without the ids `saved` does not hold. The server refuses a save that names a row of
+ * another draft or one that is gone, so a draft kept from before, or a lesson the AI has written
+ * again since, sends such rows as new ones.
+ */
+export function dropUnknownIds(
+  value: CourseDraftValue,
+  saved: CourseDraftValue,
+): CourseDraftValue {
+  const idsOf = (rows: readonly { id?: number }[]) =>
+    new Set(rows.map((row) => row.id));
+  const lessons = saved.chapters.flatMap((c) => c.lessons);
+  const chapterIds = idsOf(saved.chapters);
+  const lessonIds = idsOf(lessons);
+  const blockIds = idsOf(lessons.flatMap((l) => l.blocks));
+  const known = <Row extends { id?: number }>(
+    { id, ...row }: Row,
+    ids: ReadonlySet<number | undefined>,
+  ) => (id !== undefined && ids.has(id) ? { ...row, id } : row) as Row;
+  return {
+    ...value,
+    chapters: value.chapters.map((chapter) => ({
+      ...known(chapter, chapterIds),
+      lessons: chapter.lessons.map((lesson) => ({
+        ...known(lesson, lessonIds),
+        blocks: lesson.blocks.map((block) => known(block, blockIds)),
+      })),
+    })),
+  };
+}
+
 // ---- model → server --------------------------------------------------------------------------
+
+const secondsOf = ({ minutes, seconds }: LessonValue): number =>
+  seconds !== undefined && Math.round(seconds / 60) === minutes
+    ? seconds
+    : Math.max(0, Math.round(minutes * 60));
 
 function toBlockInput(block: BlockValue): BlockInput {
   const text = block.body.trim();
@@ -357,7 +465,10 @@ const idOf = (value: string): number | undefined => {
   return Number.isInteger(id) && id > 0 ? id : undefined;
 };
 
-/** The draft as both the save and the create command spell it; empty optional fields are left out. */
+/**
+ * The draft as both the save and the create command spell it, without the rows' ids; empty
+ * optional fields are left out.
+ */
 function toDraftContent(value: CourseDraftValue): DraftContent {
   const programId = idOf(value.programId);
   const moduleId = idOf(value.moduleId);
@@ -389,7 +500,7 @@ function toDraftContent(value: CourseDraftValue): DraftContent {
         ...(lesson.lessonType === 'quiz' && lesson.quizId
           ? { quizId: lesson.quizId }
           : {}),
-        estimatedDurationSeconds: Math.max(0, Math.round(lesson.minutes * 60)),
+        estimatedDurationSeconds: secondsOf(lesson),
         isRequired: lesson.isRequired,
         blocks:
           lesson.lessonType !== 'content'
@@ -400,7 +511,7 @@ function toDraftContent(value: CourseDraftValue): DraftContent {
   };
 }
 
-/** Whether two drafts would be saved as the same thing (row keys do not count). */
+/** Whether two drafts would be saved as the same thing (row keys and ids do not count). */
 export function sameDraft(a: CourseDraftValue, b: CourseDraftValue): boolean {
   return (
     a.code === b.code &&
@@ -419,11 +530,28 @@ const lessonContent = (lesson: LessonValue): string =>
     }),
   );
 
+/** A lesson edited since it was sent to be saved, with the ids its new rows got from that save. */
+function withStoredIds(lesson: LessonValue, server: LessonValue): LessonValue {
+  const known = new Set(lesson.blocks.map((block) => block.id));
+  return {
+    ...lesson,
+    id: server.id,
+    blocks: lesson.blocks.map((block, bi) => {
+      const stored = server.blocks[bi];
+      return !block.id &&
+        stored?.blockType === block.blockType &&
+        !known.has(stored.id)
+        ? { ...block, id: stored.id }
+        : block;
+    }),
+  };
+}
+
 /**
  * The form after the server's draft was read again while the AI writes into it. A form the author
  * has not touched takes the server's draft. A touched one keeps everything the author typed and
- * takes the server's version of each lesson the author did not touch, so a lesson the AI has
- * just written appears while an edit in progress is never replaced. `saved` is the previous
+ * takes the server's version of each lesson the author did not touch or has just saved, so a lesson
+ * the AI has just written appears while an edit in progress is never replaced. `saved` is the previous
  * server draft, `form` the form as it is, `fresh` the draft just read.
  */
 export function mergeLive(
@@ -432,28 +560,73 @@ export function mergeLive(
   fresh: CourseDraftValue,
 ): CourseDraftValue {
   if (sameDraft(saved, form)) return fresh;
-  if (shapeOf(saved) !== shapeOf(form) || shapeOf(form) !== shapeOf(fresh)) {
-    return form;
-  }
-  return {
+  // A row without an id is matched by its place, which only an equal structure makes safe.
+  if (shapeOf(form) !== shapeOf(fresh)) return dropUnknownIds(form, fresh);
+  const lessonsById = (draft: CourseDraftValue) =>
+    new Map(draft.chapters.flatMap((c) => c.lessons).map((l) => [l.id, l]));
+  const savedById = lessonsById(saved);
+  const freshById = lessonsById(fresh);
+  const formById = lessonsById(form);
+  const formChapters = new Set(form.chapters.map((c) => c.id));
+  const merged = {
     ...form,
-    chapters: form.chapters.map((chapter, ci) => ({
-      ...chapter,
-      lessons: chapter.lessons.map((lesson, li) =>
-        lessonContent(lesson) === lessonContent(saved.chapters[ci].lessons[li])
-          ? fresh.chapters[ci].lessons[li]
-          : lesson,
-      ),
-    })),
+    chapters: form.chapters.map((chapter, ci) => {
+      const atPlace = fresh.chapters[ci];
+      const lessons = chapter.lessons.map((lesson, li) => {
+        const server = lesson.id
+          ? freshById.get(lesson.id)
+          : atPlace.lessons[li];
+        if (!server) return lesson;
+        // Another lesson sits at the place of a new one: the new one is not saved yet.
+        if (
+          !lesson.id &&
+          (formById.has(server.id) || server.title !== lesson.title.trim())
+        )
+          return lesson;
+        const content = lessonContent(lesson);
+        const before = savedById.get(server.id);
+        return content === lessonContent(server) ||
+          (before && content === lessonContent(before))
+          ? server
+          : withStoredIds(lesson, server);
+      });
+      // A chapter that was new has just been saved at its place.
+      return chapter.id || formChapters.has(atPlace.id)
+        ? { ...chapter, lessons }
+        : { ...chapter, id: atPlace.id, lessons };
+    }),
   };
+  return dropUnknownIds(merged, fresh);
 }
 
-/** The whole tree as the save command spells it. */
+/** The whole tree as the save command spells it: each saved row with its id, a new one without. */
 export function toSaveDraftCommand(
   value: CourseDraftValue,
   expectedVersion: number,
 ): SaveDraftCommand {
-  return { expectedVersion, ...toDraftContent(value) };
+  const content = toDraftContent(value);
+  return {
+    expectedVersion,
+    ...content,
+    chapters: content.chapters.map((chapter, ci) => {
+      const { id: chapterId, lessons } = value.chapters[ci];
+      return {
+        ...(chapterId ? { chapterId } : {}),
+        ...chapter,
+        lessons: chapter.lessons.map((lesson, li) => {
+          const { id: lessonId, blocks } = lessons[li];
+          return {
+            ...(lessonId ? { lessonId } : {}),
+            ...lesson,
+            blocks: lesson.blocks.map((block, bi) => {
+              const blockId = blocks[bi].id;
+              return { ...(blockId ? { blockId } : {}), ...block };
+            }),
+          };
+        }),
+      };
+    }),
+  };
 }
 
 /** The create command: the course's code and owner, and the whole draft in the same call. */
