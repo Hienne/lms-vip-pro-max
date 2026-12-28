@@ -10,6 +10,7 @@ import {
   type LessonBlock,
   type RoleplayAnswerBody,
 } from '@lms/contracts';
+import { tap } from 'rxjs';
 import { serverData } from '../../../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../../../core/http/endpoint-client';
 import type { RoleplayGrader } from '../../../../../../shared/flow/flow-roleplay/roleplay-grader';
@@ -30,6 +31,7 @@ export class FlowBlockStore implements RoleplayGrader {
     readonly place: WritableSignal<Place | undefined>;
     readonly mode: WritableSignal<FlowBlockMode>;
     readonly reviewAt: WritableSignal<number | null>;
+    readonly finishes: WritableSignal<number>;
   } = {
     place: signal<Place | undefined>(undefined, {
       equal: (a, b) => a?.blockId === b?.blockId && a?.lessonId === b?.lessonId,
@@ -41,6 +43,8 @@ export class FlowBlockStore implements RoleplayGrader {
     }),
     /** The step "Xem luồng" opens on after a run; the switch itself never asks for one. */
     reviewAt: signal(null),
+    /** Goes up with each answer after which the server counts every decision as solved. */
+    finishes: signal(0),
   };
 
   private readonly playData = serverData(
@@ -53,6 +57,7 @@ export class FlowBlockStore implements RoleplayGrader {
 
   readonly mode$ = this.state.mode.asReadonly();
   readonly reviewStep$ = this.state.reviewAt.asReadonly();
+  readonly finishes$ = this.state.finishes.asReadonly();
   readonly play$ = this.playData.value;
   readonly playError$ = this.playData.error;
 
@@ -66,6 +71,10 @@ export class FlowBlockStore implements RoleplayGrader {
 
   setReviewAt(step: number | null): void {
     this.state.reviewAt.set(step);
+  }
+
+  countFinish(): void {
+    this.state.finishes.update((n) => n + 1);
   }
 
   /** The switch above the block; leaving Nhập vai ends the run. */
@@ -92,6 +101,10 @@ export class FlowBlockStore implements RoleplayGrader {
   answer(body: RoleplayAnswerBody) {
     // Only a block on screen can be answered, so its place is known.
     const params = this.state.place() as Place;
-    return this.client.call(roleplayEndpoints.answer, { params, body });
+    return this.client.call(roleplayEndpoints.answer, { params, body }).pipe(
+      tap(({ finished }) => {
+        if (finished) this.countFinish();
+      }),
+    );
   }
 }

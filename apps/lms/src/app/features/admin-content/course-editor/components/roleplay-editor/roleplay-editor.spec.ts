@@ -10,6 +10,7 @@ async function render(roleplay: Roleplay | null, flow: FlowModel = NAPAS_FLOW) {
   let value = roleplay;
   fixture.componentRef.setInput('flow', flow);
   fixture.componentRef.setInput('roleplay', roleplay);
+  fixture.componentRef.setInput('mustFinish', false);
   // The lesson form holds the value and hands it straight back.
   fixture.componentInstance.roleplayChange.subscribe((next) => {
     value = next;
@@ -126,6 +127,23 @@ describe('RoleplayEditor', () => {
     expect(page.el.textContent).toContain('Vai không còn trong luồng.');
   });
 
+  it('lets the author require the run, once there is a Kịch bản', async () => {
+    const page = await render(NAPAS_ROLEPLAY);
+    const emitted = vi.fn();
+    page.fixture.componentInstance.mustFinishChange.subscribe(emitted);
+    const control = () =>
+      [...page.el.querySelectorAll('label')]
+        .find((l) => l.textContent?.includes('Cần hoàn thành nhập vai'))
+        ?.querySelector('input');
+    expect(control()!.checked).toBe(false);
+    control()!.click();
+    expect(emitted).toHaveBeenCalledExactlyOnceWith(true);
+
+    page.fixture.componentRef.setInput('roleplay', null);
+    await page.fixture.whenStable();
+    expect(control()).toBeUndefined();
+  });
+
   it('asks before dropping the Kịch bản', async () => {
     const page = await render(NAPAS_ROLEPLAY);
     await page.press('Bỏ kịch bản');
@@ -143,7 +161,9 @@ describe('RoleplayEditor', () => {
       .click();
     await page.fixture.whenStable();
     const toggle = () =>
-      page.el.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+      page.el.querySelector<HTMLInputElement>(
+        '.roleplay-editor__form input[type=checkbox]',
+      )!;
     toggle().click();
     await page.fixture.whenStable();
     expect(page.el.textContent).toContain('chưa có tên.');

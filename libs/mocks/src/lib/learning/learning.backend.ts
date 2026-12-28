@@ -1915,15 +1915,16 @@ export class LearningBackend {
     const blockId = num(request.params['blockId']);
     for (const enrolled of this.enrollments.all()) {
       if (enrolled.enrollment.userId !== userId) continue;
-      const roleplay = enrolled.content.chapters
+      const detail = enrolled.content.chapters
         .flatMap((c) => c.lessons)
         .flatMap((l) => l.blocks)
-        .find((b) => b.block.id === blockId)?.block.roleplay;
-      if (!roleplay) continue;
+        .find((b) => b.block.id === blockId);
+      const roleplay = detail?.block.roleplay;
+      if (!detail || !roleplay) continue;
       const key = `${enrolled.enrollment.id}:${roleplay.key}`;
       const solved = this.roleplaySolved.get(key) ?? new Set<string>();
       this.roleplaySolved.set(key, solved);
-      return { roleplay, solved };
+      return { roleplay, solved, enrolled, detail };
     }
     return undefined;
   }
@@ -1956,11 +1957,13 @@ export class LearningBackend {
       ?.options.find((o) => o.id === body.optionId);
     if (!found || !option) return refuse('learningNotFound');
     if (option.right) found.solved.add(body.decisionId);
+    const finished = decisions.every((d) => found.solved.has(d.id));
+    if (finished) this.study.finishRoleplay(found.enrolled, found.detail);
     const answer: RoleplayAnswer = {
       right: option.right,
       consequence: option.consequence,
       why: option.why,
-      finished: decisions.every((d) => found.solved.has(d.id)),
+      finished,
     };
     return ok(answer);
   }

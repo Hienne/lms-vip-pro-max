@@ -20,6 +20,12 @@ describe('completionHint', () => {
     );
   });
 
+  it('asks to finish the run of a block that requires it', () => {
+    expect(completionHint('roleplay', 0, null)).toBe(
+      'Hoàn thành nhập vai để hoàn thành khối này',
+    );
+  });
+
   it('says nothing for a block that completes on open', () => {
     expect(completionHint('open', 100, null)).toBeNull();
   });

@@ -8,6 +8,7 @@ import {
   roleplayEndpoints,
   RoleplayPlaySchema,
   type AnyEndpoint,
+  type EnrollmentDetail,
   type LearnerCourseDetail,
 } from '@lms/contracts';
 import { FakeBackend, type FakeReply } from '../backend/fake-backend';
@@ -64,6 +65,78 @@ describe('the Kịch bản in the mock backend', () => {
     expect(text).toContain('"hasRoleplay":true');
     expect(text).not.toContain(NAPAS_ROLEPLAY.key);
     expect(text).not.toContain(NAPAS_ROLEPLAY.decisions[0].options[0].why);
+  });
+
+  it('completes a block that requires the run once every decision is solved', () => {
+    const token = login('giangvien');
+    const at1 = { courseId: '1' };
+    const { revision } = CourseDetailSchema.parse(
+      call(courseEndpoints.openDraft, token, at1).body.data,
+    );
+    const draft = { ...at1, revisionId: `${revision.id}` };
+    const saved = CourseDetailSchema.parse(
+      call(courseEndpoints.saveDraft, token, draft, {
+        expectedVersion: revision.rowVersion,
+        programId: revision.programId,
+        moduleId: revision.moduleId,
+        title: revision.title,
+        summary: revision.summary,
+        level: revision.level,
+        defaultRequirement: 'optional',
+        objectives: [],
+        rewardPoints: 0,
+        chapters: [
+          {
+            title: 'Chương 1',
+            lessons: [
+              {
+                title: 'Bài 1',
+                lessonType: 'content',
+                estimatedDurationSeconds: 60,
+                blocks: [
+                  {
+                    blockType: 'flow',
+                    title: 'NAPAS',
+                    completionMode: 'roleplay',
+                    isRequired: true,
+                    assets: [],
+                    steps: [],
+                    flow: NAPAS_FLOW,
+                    roleplay: NAPAS_ROLEPLAY,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }).body.data,
+    );
+    call(courseEndpoints.publish, token, draft, {
+      expectedVersion: saved.revision.rowVersion,
+    });
+    const { id } = call(learnerEndpoints.enroll, token, at1).body.data as {
+      id: number;
+    };
+
+    const block = flowOf(saved);
+    const progress = () => {
+      const detail = call(learnerEndpoints.enrollment, token, {
+        enrollmentId: `${id}`,
+      }).body.data as EnrollmentDetail;
+      return [
+        detail.blocks.find((b) => b.blockId === block.id)?.status,
+        detail.enrollment.status,
+      ];
+    };
+    const at = { lessonId: `${block.lessonId}`, blockId: `${block.id}` };
+    for (const decision of NAPAS_ROLEPLAY.decisions) {
+      expect(progress()).toEqual(['not_started', 'not_started']);
+      call(roleplayEndpoints.answer, token, at, {
+        decisionId: decision.id,
+        optionId: decision.options.find((o) => o.right)!.id,
+      });
+    }
+    expect(progress()).toEqual(['completed', 'completed']);
   });
 
   it('plays without the key and grades the chosen option only', () => {

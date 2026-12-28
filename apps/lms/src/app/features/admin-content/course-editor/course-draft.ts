@@ -511,7 +511,9 @@ function contentProblem(lesson: LessonValue): string | null {
 /** The first thing a Kịch bản of the lesson misses, naming its block. */
 function scenarioProblem(lesson: LessonValue): string | null {
   if (lesson.lessonType !== 'content') return null;
-  for (const { title, flow, roleplay } of lesson.blocks) {
+  for (const { title, flow, roleplay, completionMode } of lesson.blocks) {
+    if (completionMode === 'roleplay' && !roleplay)
+      return `Khối “${title}”: cần hoàn thành nhập vai nhưng chưa có Kịch bản.`;
     const [problem] = flow && roleplay ? roleplayProblems(flow, roleplay) : [];
     if (problem) return `Khối “${title}”: ${problem.message}`;
   }
@@ -570,7 +572,9 @@ export function draftChecks(
       step: 1,
     },
     // Only for a course that has one: most courses never use Nhập vai.
-    ...(lessons.some((l) => l.blocks.some((b) => b.roleplay))
+    ...(lessons.some((l) =>
+      l.blocks.some((b) => b.roleplay || b.completionMode === 'roleplay'),
+    )
       ? [
           {
             label: 'Kịch bản Nhập vai đã hoàn chỉnh',

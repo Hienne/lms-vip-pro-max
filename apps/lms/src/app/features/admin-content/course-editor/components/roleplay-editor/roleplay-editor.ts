@@ -48,6 +48,9 @@ export class RoleplayEditor {
   readonly flow = input.required<FlowModel>();
   readonly roleplay = input.required<Roleplay | null>();
   readonly roleplayChange = output<Roleplay | null>();
+  /** The block is done only when the learner has finished the run. */
+  readonly mustFinish = input.required<boolean>();
+  readonly mustFinishChange = output<boolean>();
 
   protected readonly store = inject(RoleplayEditorStore);
   protected readonly limits = ROLEPLAY_LIMITS;

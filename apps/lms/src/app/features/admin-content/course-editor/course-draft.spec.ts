@@ -280,6 +280,29 @@ describe('course draft', () => {
     ]);
   });
 
+  it('flags a block that requires Nhập vai without a Kịch bản', () => {
+    const lesson = {
+      ...newLesson(1),
+      blocks: [
+        {
+          ...newBlock('flow'),
+          title: 'NAPAS',
+          flow: NAPAS_FLOW,
+          completionMode: 'roleplay' as const,
+        },
+      ],
+    };
+    expect(lessonProblem(lesson)).toBe(
+      'Khối “NAPAS”: cần hoàn thành nhập vai nhưng chưa có Kịch bản.',
+    );
+    expect(
+      draftChecks({
+        ...toDraftValue(eod),
+        chapters: [{ ...newChapter(1), lessons: [lesson] }],
+      }).find((c) => c.label === 'Kịch bản Nhập vai đã hoàn chỉnh')?.ok,
+    ).toBe(false);
+  });
+
   it('sends no Kịch bản for a watch-only flow block', () => {
     const block = { ...newBlock('flow'), flow: NAPAS_FLOW };
     expect(block.roleplay).toBeNull();

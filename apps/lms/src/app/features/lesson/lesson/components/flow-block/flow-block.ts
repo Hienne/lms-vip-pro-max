@@ -1,4 +1,11 @@
-import { Component, effect, inject, input, untracked } from '@angular/core';
+import {
+  Component,
+  effect,
+  inject,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
 import type { FlowModel, LessonBlock } from '@lms/contracts';
 import { ErrorState, Segmented, Skeleton } from '@lms/ui';
 import { FlowPlayer } from '../../../../../shared/flow/flow-player/flow-player';
@@ -23,6 +30,8 @@ import { FlowBlockStore } from './data-access/flow-block.store';
 export class FlowBlock {
   readonly block = input.required<LessonBlock>();
   readonly flow = input.required<FlowModel>();
+  /** The server counts every decision of the Kịch bản as solved, again on each replay. */
+  readonly finished = output<void>();
 
   protected readonly store = inject(FlowBlockStore);
   protected readonly modes = [
@@ -34,6 +43,9 @@ export class FlowBlock {
     effect(() => {
       const block = this.block();
       untracked(() => this.store.load(block));
+    });
+    effect(() => {
+      if (this.store.finishes$()) untracked(() => this.finished.emit());
     });
   }
 }

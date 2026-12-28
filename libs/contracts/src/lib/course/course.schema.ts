@@ -45,6 +45,8 @@ export const CompletionModeSchema = z.enum([
   'video_coverage',
   'pdf_end',
   'open',
+  /** Only a `flow` block with a Kịch bản: done once the learner has solved every decision. */
+  'roleplay',
 ]);
 export type CompletionMode = z.infer<typeof CompletionModeSchema>;
 

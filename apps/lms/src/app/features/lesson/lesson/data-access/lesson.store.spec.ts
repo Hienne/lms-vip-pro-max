@@ -257,6 +257,62 @@ describe('LessonStore', () => {
     expect(store.courseProgress$()).toBeGreaterThan(course);
   });
 
+  describe('a block that requires Nhập vai', () => {
+    let solved: boolean;
+
+    /** The only block of the third lesson, as an author who turned the switch on publishes it. */
+    beforeEach(() => {
+      solved = false;
+      const [blockId] = blocksOf(lessonIds()[2]);
+      handle.mockImplementation((endpoint, request) => {
+        const reply = structuredClone(real()(endpoint, request)) as FakeReply;
+        const visit = (node: unknown): void => {
+          if (!node || typeof node !== 'object') return;
+          const row = node as Record<string, unknown>;
+          if (row['id'] === blockId && row['completionMode'])
+            row['completionMode'] = 'roleplay';
+          if (
+            solved &&
+            row['blockId'] === blockId &&
+            row['progressPercent'] !== undefined
+          )
+            Object.assign(row, { status: 'completed', progressPercent: 100 });
+          Object.values(row).forEach(visit);
+        };
+        visit(reply.body);
+        return reply;
+      });
+    });
+
+    it('says so, and moving on does not mark it done', async () => {
+      const store = await open(2);
+      expect(store.completion$().hint).toBe(
+        'Hoàn thành nhập vai để hoàn thành khối này',
+      );
+      expect(store.canAdvance$()).toBe(true);
+      store.advance();
+      await settleRouter();
+      expect(events().map((e) => e['eventType'])).not.toContain('COMPLETE');
+      expect(TestBed.inject(Router).url).not.toContain(
+        `/lesson/${COURSE}/${lessonIds()[2]}`,
+      );
+    });
+
+    it('shows the new progress once the run is finished, and reads it once', async () => {
+      const store = await open(2);
+      const reads = () => sent(learnerEndpoints.enrollment).length;
+      solved = true;
+      store.roleplayFinished();
+      settle();
+      expect(store.completion$().done).toBe(true);
+      expect(store.completion$().hint).toBeNull();
+      const before = reads();
+      store.roleplayFinished();
+      settle();
+      expect(reads()).toBe(before);
+    });
+  });
+
   it('closes the block it leaves, then claims the next one with the previous ids', async () => {
     const store = await open(1);
     const [first, second] = blocksOf(lessonIds()[1]);

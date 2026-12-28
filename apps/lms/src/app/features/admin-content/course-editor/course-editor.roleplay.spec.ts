@@ -70,6 +70,28 @@ describe('CourseEditor with a Kịch bản', () => {
     expect(context().value).toBe('Khách chuyển 50 triệu.');
   });
 
+  it('requires the run from the switch, and forgets it with the Kịch bản', async () => {
+    await openDraft();
+    const required = () =>
+      Array.from(screen.drawer()!.querySelectorAll('label'))
+        .find((l) => l.textContent?.includes('Cần hoàn thành nhập vai'))
+        ?.querySelector('input');
+    expect(required()!.checked).toBe(false);
+    await screen.click(required()!);
+    expect(required()!.checked).toBe(true);
+    await screen.click(screen.button('Lưu', screen.drawer()!));
+    await screen.click(screen.button('Lưu nháp'));
+    expect(sentFlow().completionMode).toBe('roleplay');
+
+    await openLesson();
+    expect(required()!.checked).toBe(true);
+    await screen.click(screen.button('Bỏ kịch bản', screen.drawer()!));
+    await screen.click(screen.button('Bỏ kịch bản', screen.alertDialog()!));
+    await screen.click(screen.button('Lưu', screen.drawer()!));
+    await screen.click(screen.button('Lưu nháp'));
+    expect(sentFlow().completionMode).toBe('manual');
+  });
+
   it('drops the Kịch bản, then turns Nhập vai on again', async () => {
     await openDraft();
     await screen.click(screen.button('Bỏ kịch bản', screen.drawer()!));

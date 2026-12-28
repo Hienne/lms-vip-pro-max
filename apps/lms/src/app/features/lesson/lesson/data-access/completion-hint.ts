@@ -19,6 +19,8 @@ export function completionHint(
         : `Đã xem ${percent}% · cần ${threshold}%`;
     case 'pdf_end':
       return 'Xem đến trang cuối để hoàn thành';
+    case 'roleplay':
+      return 'Hoàn thành nhập vai để hoàn thành khối này';
     case 'open':
       return null;
   }

@@ -534,6 +534,22 @@ export class LessonForm {
     void this.store.attachTranscript(blockKey, file, video?.assetId);
   }
 
+  /** Without a Kịch bản nobody could finish a block that requires the run, so the switch goes with it. */
+  protected setRoleplay(key: string, roleplay: BlockValue['roleplay']): void {
+    this.model.update((value) => ({
+      ...value,
+      blocks: value.blocks.map((block) =>
+        block.key === key
+          ? {
+              ...block,
+              roleplay,
+              completionMode: roleplay ? block.completionMode : 'manual',
+            }
+          : block,
+      ),
+    }));
+  }
+
   protected imageAdded(key: string, asset: AssetValue): void {
     this.model.update((value) => ({
       ...value,

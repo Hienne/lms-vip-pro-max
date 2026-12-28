@@ -45,6 +45,23 @@
       ></textarea>
     </ui-field>
 
+    <div>
+      <label class="roleplay-editor__check">
+        <input
+          type="checkbox"
+          uiSwitch
+          [attr.aria-describedby]="'must-finish-' + roleplay.key"
+          [checked]="mustFinish()"
+          (change)="mustFinishChange.emit(checked($event))"
+        />
+        Cần hoàn thành nhập vai
+      </label>
+      <p class="roleplay-editor__hint" [id]="'must-finish-' + roleplay.key">
+        Khối chỉ hoàn thành khi học viên trả lời đúng mọi quyết định. Tắt thì
+        khối hoàn thành khi học viên chuyển tiếp.
+      </p>
+    </div>
+
     @if (store.rows$().length) {
     <ol class="roleplay-editor__decisions" aria-label="Quyết định của Vai">
       @for (row of store.rows$(); track row.decision.id) {

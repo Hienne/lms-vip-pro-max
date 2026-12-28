@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/flow/flow-support';
 import { FlowPlayer } from '../../../../../shared/flow/flow-player/flow-player';
 import { FlowRoleplay } from '../../../../../shared/flow/flow-roleplay/flow-roleplay';
+import { ROLEPLAY_GRADER } from '../../../../../shared/flow/flow-roleplay/roleplay-grader';
 import { FlowBlock } from './flow-block';
 
 @Component({ selector: 'app-flow-player', template: 'cảnh xem lại' })
@@ -42,11 +43,21 @@ async function render(hasRoleplay: boolean, call = vi.fn(() => of(PLAY))) {
     ({ id, lessonId: 4, blockType: 'flow', hasRoleplay }) as LessonBlock;
   fixture.componentRef.setInput('block', block(9));
   fixture.componentRef.setInput('flow', NAPAS_FLOW);
+  const finished = vi.fn();
+  fixture.componentInstance.finished.subscribe(finished);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   return {
     el,
     call,
+    finished,
+    answer: async () => {
+      fixture.debugElement.injector
+        .get(ROLEPLAY_GRADER)
+        .answer({ decisionId: 'd1', optionId: 'a' })
+        .subscribe();
+      await fixture.whenStable();
+    },
     review: async (step: number) => {
       const play = fixture.debugElement.query(By.directive(FlowRoleplay));
       (play.componentInstance as FlowRoleplay).review.emit(step);
@@ -99,6 +110,19 @@ describe('FlowBlock', () => {
     // Going back by the switch is an ordinary watch, not another review.
     await choose('Xem luồng');
     expect(FakePlayer.last.startAt()).toBeNull();
+  });
+
+  it('tells the page each time the server says every decision is solved', async () => {
+    const right = { right: true, consequence: 'x', why: 'y' };
+    const call = vi
+      .fn()
+      .mockReturnValueOnce(of({ ...right, finished: false }))
+      .mockReturnValue(of({ ...right, finished: true }));
+    const { answer, finished } = await render(true, call);
+    await answer();
+    expect(finished).not.toHaveBeenCalled();
+    await answer();
+    expect(finished).toHaveBeenCalledOnce();
   });
 
   it('offers to load again when the questions cannot be read', async () => {
