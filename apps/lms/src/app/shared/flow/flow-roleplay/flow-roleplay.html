@@ -1,5 +1,23 @@
-<div class="flow-roleplay">
-  @if (store.log$().length) {
+<div class="flow-roleplay" [class.flow-roleplay--scene]="store.showScene$()">
+  @if (store.showScene$()) {
+  <div class="flow-roleplay__main">
+    <div uiCard class="flow-roleplay__stage">
+      <app-flow-canvas
+        [objects]="store.objects$()"
+        [steps]="store.flow$().steps"
+        [active]="store.active$()"
+        [roleId]="store.roleId$()"
+        [pickable]="store.pickable$()"
+        [reducedMotion]="store.reducedMotion$()"
+        (selected)="store.pick($event)"
+        (failed)="store.sceneFailed()"
+      />
+    </div>
+    <p class="flow-roleplay__note">
+      Kéo để xoay · cuộn để phóng to · bấm vào nơi nhận để chọn việc
+    </p>
+  </div>
+  } @else if (store.log$().length) {
   <ol class="flow-roleplay__log" aria-label="Diễn biến">
     @for (entry of store.log$(); track entry.id) {
     <li class="flow-roleplay__entry">
@@ -85,7 +103,22 @@
         </ui-option-card>
         }
       </div>
-      @if (store.answerError$(); as error) {
+      @if (store.narrowed$(); as narrowed) {
+      <div class="flow-roleplay__narrowed">
+        <span class="flow-roleplay__note" aria-live="polite"
+          >{{ narrowed }}</span
+        >
+        <button
+          uiButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          (click)="store.showAllOptions()"
+        >
+          Hiện tất cả
+        </button>
+      </div>
+      } @if (store.answerError$(); as error) {
       <ui-alert tone="danger">
         {{ error.message }} Lựa chọn của bạn vẫn còn, bấm “Thực hiện” để gửi
         lại.

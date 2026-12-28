@@ -3,6 +3,11 @@
 .flow-block {
   @include ui.stack(4);
 
+  // The switch is as wide as its two labels.
+  ui-segmented {
+    align-self: start;
+  }
+
   &__loading {
     height: 18rem;
   }

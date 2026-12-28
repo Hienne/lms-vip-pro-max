@@ -73,6 +73,11 @@ async function render(reducedMotion = true, answer = vi.fn(grade)) {
     el,
     answer,
     settle,
+    refresh: async () => {
+      fixture.componentRef.setInput('flow', structuredClone(NAPAS_FLOW));
+      fixture.componentRef.setInput('play', structuredClone(PLAY));
+      await settle();
+    },
     text,
     press,
     heading: () => el.querySelector('.flow-roleplay__heading')!,
@@ -184,6 +189,14 @@ describe('FlowRoleplay', () => {
     expect(page.text()).toContain(NAPAS_FLOW.steps[1].title);
     vi.advanceTimersByTime(ROLEPLAY_STEP_MS * 20);
     await page.settle();
+    expect(page.text()).toContain('Quyết định 1/3');
+  });
+
+  it('keeps the run when the lesson is read again with the same content', async () => {
+    const page = await render();
+    await page.press('Bắt đầu');
+    await page.advance();
+    await page.refresh();
     expect(page.text()).toContain('Quyết định 1/3');
   });
 

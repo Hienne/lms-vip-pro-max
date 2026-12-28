@@ -35,6 +35,9 @@ export class FlowCanvas {
   readonly selectedId = input<string | null>(null);
   readonly mode = input<FlowSceneMode>('learner');
   readonly reducedMotion = input(false);
+  /** Nhập vai: the Đối tượng the learner plays, and those a click selects now. */
+  readonly roleId = input<string | null>(null);
+  readonly pickable = input<readonly string[]>([]);
 
   readonly selected = output<string | null>();
   readonly moved = output<{ id: string; x: number; z: number }>();
@@ -88,6 +91,11 @@ export class FlowCanvas {
       untracked(() => this.scene?.setSelected(selectedId));
     });
     effect(() => {
+      const roleId = this.roleId();
+      const pickable = this.pickable();
+      untracked(() => this.scene?.setRole(roleId, pickable));
+    });
+    effect(() => {
       const mode = this.mode();
       const reduced = this.reducedMotion();
       untracked(() => {
@@ -115,6 +123,7 @@ export class FlowCanvas {
     scene.setReducedMotion(this.reducedMotion());
     scene.setData(this.objects(), this.steps(), this.selectedId());
     scene.setActive(this.active());
+    scene.setRole(this.roleId(), this.pickable());
     if (!this.framed) {
       scene.fit();
       this.framed = true;

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import type { FlowModel, RoleplayPlay } from '@lms/contracts';
 import { Alert, Button, Card, Icon, OptionCard, type IconName } from '@lms/ui';
+import { FlowCanvas } from '../flow-canvas/flow-canvas';
 import {
   FlowRoleplayStore,
   type RoleplayLogEntry,
@@ -29,11 +30,12 @@ let nextId = 0;
 /**
  * Nhập vai: the learner handles the flow as its Vai. The panel shows one moment of the run (the
  * context, a running step, a question, what an action caused, the end); the log keeps what happened
- * so far. Native controls only, so it plays by keyboard. The host provides a `ROLEPLAY_GRADER`.
+ * so far where there is no 3D; the scene shows it otherwise. Native controls only, so it plays by
+ * keyboard: a click in the scene is a shortcut to an option. The host provides a `ROLEPLAY_GRADER`.
  */
 @Component({
   selector: 'app-flow-roleplay',
-  imports: [Alert, Button, Card, Icon, OptionCard],
+  imports: [Alert, Button, Card, FlowCanvas, Icon, OptionCard],
   providers: [FlowRoleplayStore],
   templateUrl: './flow-roleplay.html',
   styleUrl: './flow-roleplay.scss',
@@ -65,9 +67,7 @@ export class FlowRoleplay {
       const focused = document.activeElement;
       if (first || (focused !== document.body && !this.host.contains(focused)))
         return;
-      this.host
-        .querySelector<HTMLElement>('.flow-roleplay__heading')
-        ?.focus({ preventScroll: true });
+      this.host.querySelector<HTMLElement>('.flow-roleplay__heading')?.focus();
     });
   }
 }

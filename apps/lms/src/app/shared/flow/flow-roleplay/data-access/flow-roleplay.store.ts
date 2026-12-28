@@ -16,6 +16,7 @@ import { serverMutation } from '../../../../core/data-access/server-mutation';
 import {
   emptyFlow,
   FLOW_REDUCED_MOTION,
+  FLOW_WEBGL,
   stepRouteShort,
 } from '../../flow-support';
 import { ROLEPLAY_GRADER } from '../roleplay-grader';
@@ -78,10 +79,14 @@ export class FlowRoleplayStore {
     /** Per decision of this run: whether the first action was right. */
     firstRight: signal<Readonly<Record<string, boolean>>>({}),
     log: signal<readonly RoleplayLogEntry[]>([]),
+    /** The Đối tượng clicked when several actions go to it: only those are listed. */
+    narrowedTo: signal<string | null>(null),
+    sceneFailed: signal(false),
   };
 
   private readonly grader = inject(ROLEPLAY_GRADER);
   private readonly reducedMotion = inject(FLOW_REDUCED_MOTION);
+  private readonly webgl = inject(FLOW_WEBGL);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly answerMutation = serverMutation(
@@ -122,8 +127,63 @@ export class FlowRoleplayStore {
     const asked = new Set(this.state.play().decisions.map((d) => d.step));
     return `${steps.filter((s) => asked.has(s.id)).length}/${this.total$()}`;
   });
-  readonly options$ = computed((): readonly RoleplayOptionRow[] =>
-    (this.decision$()?.options ?? []).map((option) => {
+  readonly showScene$ = computed(() => this.webgl && !this.state.sceneFailed());
+  readonly roleId$ = computed(() => this.state.play().role);
+  /** The Đối tượng of the scene, the Vai tagged as the learner's. */
+  readonly objects$ = computed(() =>
+    this.state
+      .flow()
+      .objects.map((o) =>
+        o.id === this.roleId$() ? { ...o, name: `${o.name} (bạn)` } : o,
+      ),
+  );
+  /** What moves in the scene: the running step, the action taken, or the step a Tình huống holds. */
+  readonly active$ = computed((): FlowStep | null => {
+    const step = this.step$();
+    const outcome = this.state.outcome();
+    switch (this.phase$()) {
+      case 'running':
+        return step;
+      case 'wrong':
+      case 'right':
+        return outcome
+          ? {
+              id: `action-${this.state.log().length}`,
+              from: this.roleId$(),
+              to: outcome.target === this.roleId$() ? null : outcome.target,
+              title: outcome.label,
+              description: null,
+            }
+          : null;
+      case 'asking':
+        return step && this.decision$()?.situation
+          ? { ...step, id: `held-${step.id}`, to: null }
+          : null;
+      default:
+        return null;
+    }
+  });
+  /** The receivers of the actions still open; clicking one selects it. */
+  readonly pickable$ = computed((): readonly string[] => {
+    if (this.phase$() !== 'asking') return [];
+    const open = (this.decision$()?.options ?? []).filter(
+      (o) => !this.state.tried().includes(o.id),
+    );
+    return [...new Set(open.map((o) => o.target ?? this.roleId$()))];
+  });
+  /** "2 việc với Sổ cái." while the list is narrowed to one receiver. */
+  readonly narrowed$ = computed(() => {
+    const id = this.state.narrowedTo();
+    return id
+      ? `${this.options$().length} việc với ${this.nameOf(id)}. Chọn một việc.`
+      : null;
+  });
+  readonly options$ = computed((): readonly RoleplayOptionRow[] => {
+    const narrowedTo = this.state.narrowedTo();
+    const options = (this.decision$()?.options ?? []).filter(
+      (o) => !narrowedTo || (o.target ?? this.roleId$()) === narrowedTo,
+    );
+    return options.map((option) => {
       const tried = this.state.tried().includes(option.id);
       return {
         id: option.id,
@@ -135,8 +195,8 @@ export class FlowRoleplayStore {
             : `Gửi tới ${this.nameOf(option.target)}`,
         tried,
       };
-    }),
-  );
+    });
+  });
   readonly canAnswer$ = computed(
     () => this.state.selectedId() !== null && !this.isAnswering$(),
   );
@@ -191,10 +251,45 @@ export class FlowRoleplayStore {
     this.state.log.set(log);
   }
 
+  setNarrowedTo(objectId: string | null): void {
+    this.state.narrowedTo.set(objectId);
+  }
+
+  setSceneFailed(failed: boolean): void {
+    this.state.sceneFailed.set(failed);
+  }
+
   // ---- commands ----
 
-  /** Takes the flow and its Kịch bản; a run in progress starts over. */
+  /** A click on a Đối tượng: selects its action, or narrows the list when several go there. */
+  pick(objectId: string | null): void {
+    if (!objectId || !this.pickable$().includes(objectId)) return;
+    if (this.isAnswering$()) return;
+    const open = (this.decision$()?.options ?? []).filter(
+      (o) =>
+        (o.target ?? this.roleId$()) === objectId &&
+        !this.state.tried().includes(o.id),
+    );
+    this.setNarrowedTo(open.length > 1 ? objectId : null);
+    this.setSelectedId(open.length === 1 ? open[0].id : null);
+  }
+
+  showAllOptions(): void {
+    this.setNarrowedTo(null);
+  }
+
+  /** The scene could not start or was lost: the log takes its place. */
+  sceneFailed(): void {
+    this.setSceneFailed(true);
+  }
+
+  /**
+   * Takes the flow and its Kịch bản. The lesson page reads its content again during study (a new
+   * session, a returning tab), so only a real change ends the run in progress.
+   */
   load(flow: FlowModel, play: RoleplayPlay): void {
+    const now = [this.state.flow(), this.state.play()];
+    if (JSON.stringify([flow, play]) === JSON.stringify(now)) return;
     this.clearTimer();
     this.setFlow(flow);
     this.setPlay(play);
@@ -233,6 +328,7 @@ export class FlowRoleplayStore {
   retry(): void {
     if (this.phase$() !== 'wrong') return;
     this.setSelectedId(null);
+    this.setNarrowedTo(null);
     this.setOutcome(null);
     this.setPhase('asking');
   }
@@ -252,6 +348,7 @@ export class FlowRoleplayStore {
     this.answerMutation.reset();
     this.setSelectedId(null);
     this.setTried([]);
+    this.setNarrowedTo(null);
     this.setOutcome(null);
     if (index >= this.state.flow().steps.length) {
       this.setPhase('done');

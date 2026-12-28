@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { FlowKind, FlowObject, FlowStep } from '@lms/contracts';
+import { frameCamera } from './flow-framing';
 import { FLOW_KIND_FAMILY } from './flow-support';
 
 /** What the scene tells its host; the host owns the document and decides what changes. */
@@ -50,6 +51,12 @@ export class FlowScene {
   private selectedId: string | null = null;
   private hoverId: string | null = null;
   private steps: readonly FlowStep[] = [];
+  /** The Đối tượng the learner plays in Nhập vai: ringed, never dimmed. */
+  private roleId: string | null = null;
+  /** The Đối tượng a learner may click now. */
+  private pickable: ReadonlySet<string> = new Set();
+  /** The viewer turned or zoomed since the last `fit`, so a resize leaves their view alone. */
+  private moved = false;
   private drag: Drag | null = null;
   private linking: { from: string; target: string | null } | null = null;
   private pointerDown: { x: number; y: number } | null = null;
@@ -173,6 +180,7 @@ export class FlowScene {
     this.controls.maxPolarAngle = 1.3;
     this.controls.minDistance = 6;
     this.controls.maxDistance = 90;
+    this.controls.addEventListener('start', () => (this.moved = true));
     this.applyMode();
 
     canvas.addEventListener('pointerdown', this.onPointerDown);
@@ -238,6 +246,15 @@ export class FlowScene {
     this.selectedId = selectedId;
   }
 
+  /** Nhập vai: who the learner plays and which Đối tượng a click selects. */
+  setRole(roleId: string | null, pickable: readonly string[]): void {
+    this.roleId = roleId;
+    this.pickable = new Set(pickable);
+    if (this.mode === 'author') return;
+    if (this.hoverId && !this.pickable.has(this.hoverId)) this.hoverId = null;
+    if (!this.hoverId) this.renderer.domElement.style.cursor = '';
+  }
+
   setActive(step: FlowStep | null): void {
     if (step?.id !== this.active?.id) this.activeSince = performance.now();
     this.active = step;
@@ -250,23 +267,21 @@ export class FlowScene {
     return hit ? { x: Math.round(hit.x), z: Math.round(hit.z) } : null;
   }
 
-  /** Frames every Đối tượng from the isometric angle. */
+  /** Frames every Đối tượng and its name from the isometric angle. */
   fit(): void {
-    const box = new THREE.Box3();
-    for (const e of this.entries.values()) box.expandByObject(e.body);
-    if (box.isEmpty())
-      box.set(new THREE.Vector3(-4, 0, -4), new THREE.Vector3(4, 2, 4));
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    const radius = Math.max(size.x, size.z, 6) * 0.6 + 2;
-    const fov = (this.camera.fov * Math.PI) / 180;
-    const aspect = Math.max(this.camera.aspect, 0.6);
-    const distance = (radius / Math.sin(fov / 2) / Math.min(aspect, 1.4)) * 0.9;
-    this.controls.target.copy(center).setY(0);
-    this.camera.position
-      .copy(this.controls.target)
-      .addScaledVector(new THREE.Vector3(1, 1.05, 1.2).normalize(), distance);
-    this.camera.lookAt(this.controls.target);
+    this.moved = false;
+    frameCamera(
+      this.camera,
+      this.controls.target,
+      [...this.entries.values()].map((e) => ({
+        x: e.group.position.x,
+        z: e.group.position.z,
+        half: EDGE,
+        labelY: e.label.position.y,
+        labelWidth: e.label.scale.x,
+        labelHeight: e.label.scale.y,
+      })),
+    );
     this.controls.update();
   }
 
@@ -314,22 +329,31 @@ export class FlowScene {
 
     for (const [id, e] of this.entries) {
       const involved = !!a && (id === a.from || id === a.to);
-      const dim = !!a && !involved;
+      const canPick = this.pickable.has(id);
+      const dim = !!a && !involved && !canPick && id !== this.roleId;
       const target = this.linking?.target === id && this.linking.from !== id;
       const glow = target
         ? 0.3
         : involved
           ? 0.2
-          : author && this.hoverId === id
-            ? 0.08
-            : 0;
+          : canPick
+            ? this.hoverId === id
+              ? 0.35
+              : 0.12
+            : author && this.hoverId === id
+              ? 0.08
+              : 0;
       for (const m of e.materials) {
         m.emissiveIntensity = glow;
         m.opacity = dim ? DIM : 1;
+        // three.js compiles opacity out of an opaque material, so the switch needs a new program.
+        if (m.transparent !== dim) m.needsUpdate = true;
         m.transparent = dim;
       }
       (e.label.material as THREE.SpriteMaterial).opacity = dim ? 0.5 : 1;
-      e.ring.visible = author && id === this.selectedId;
+      e.ring.visible = id === (author ? this.selectedId : this.roleId);
+      // Around the whole plinth, corners included, so the Vai reads as standing in a circle.
+      e.ring.scale.setScalar(author ? 1 : ROLE_RING);
       e.port.visible =
         author &&
         !this.drag &&
@@ -617,6 +641,7 @@ export class FlowScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.mode === 'learner' && this.entries.size && !this.moved) this.fit();
   }
 
   private ndc(clientX: number, clientY: number): THREE.Vector2 {
@@ -697,7 +722,13 @@ export class FlowScene {
       return;
     }
     if (!this.drag) {
-      if (this.mode !== 'author') return;
+      if (this.mode !== 'author') {
+        if (!this.pickable.size) return;
+        const over = this.pick(ev.clientX, ev.clientY);
+        this.hoverId = over && this.pickable.has(over.id) ? over.id : null;
+        canvas.style.cursor = this.hoverId ? 'pointer' : '';
+        return;
+      }
       const hit = this.pick(ev.clientX, ev.clientY);
       this.hoverId = hit?.id ?? (this.nearHovered(ev) ? this.hoverId : null);
       canvas.style.cursor = hit?.port ? 'crosshair' : hit ? 'grab' : '';
@@ -744,13 +775,15 @@ export class FlowScene {
       return;
     }
     const down = this.pointerDown;
-    if (
-      this.mode === 'author' &&
-      down &&
-      Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 4
-    ) {
+    // A longer travel was a turn of the camera, not a click.
+    if (!down || Math.hypot(ev.clientX - down.x, ev.clientY - down.y) >= 4)
+      return;
+    if (this.mode === 'author') {
       this.events.select(null);
+      return;
     }
+    const hit = this.pickable.size ? this.pick(ev.clientX, ev.clientY) : null;
+    if (hit && this.pickable.has(hit.id)) this.events.select(hit.id);
   };
 
   private readonly onPointerLeave = () => {
@@ -818,6 +851,7 @@ interface Kit {
 
 const PLINTH = 1.7;
 const EDGE = PLINTH / 2 + 0.1;
+const ROLE_RING = 1.32;
 const CABLE_Y = 0.12;
 const DIM = 0.35;
 const B = 0.16; // top of the plinth
