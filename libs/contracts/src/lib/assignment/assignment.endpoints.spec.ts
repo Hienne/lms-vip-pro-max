@@ -3,6 +3,7 @@ import { assignmentEndpoints } from './assignment.endpoints';
 import {
   AssignCourseCommandSchema,
   AssignmentDetailSchema,
+  CourseAssignmentSchema,
   ListAssignmentsQuerySchema,
   ReplaceMembersCommandSchema,
 } from './assignment.schema';
@@ -135,6 +136,34 @@ describe('assignment endpoints', () => {
       sources: [{ id: 9, recipientId: 5, targetId: 4, ...stamp }],
     });
     expect(detail.recipients[0].userId).toBe('00123');
+  });
+
+  it('keeps the path of an assignment made by a path, as the backend sent it', () => {
+    const captured = {
+      id: 10,
+      courseId: 6,
+      revisionId: 6,
+      assigningOrgId: 1,
+      assignedBy: 'SYSTEM',
+      title: null,
+      startAt: '2026-12-24T01:00:00Z',
+      dueAt: null,
+      requirement: 'mandatory',
+      enrollmentMode: 'continue',
+      reminderEnabled: false,
+      reminderDaysBefore: 0,
+      status: 'active',
+      activatedAt: '2026-12-24T16:40:25.913759Z',
+      idempotencyKey: 'path:1:revision:6',
+      pathId: 1,
+      rowVersion: 0,
+      createTime: '2026-12-24T16:40:25.913759Z',
+      updateTime: '2026-12-24T16:40:25.913759Z',
+    };
+    expect(CourseAssignmentSchema.parse(captured).pathId).toBe(1);
+    expect(
+      CourseAssignmentSchema.parse({ ...captured, pathId: null }).pathId,
+    ).toBeNull();
   });
 
   it('keeps the leading zeros of staff codes in a member list', () => {

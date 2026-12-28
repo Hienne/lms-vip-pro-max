@@ -1,5 +1,13 @@
 @if (store.detail$(); as detail) {
 <div class="assignment-detail">
+  @if (pathId(); as id) {
+  <ui-alert [announce]="false">
+    Lượt giao này do lộ trình tạo. Người học và hạn thay đổi trong lộ trình.
+    <a uiAlertAction uiButton size="sm" [routerLink]="['/admin/paths', id]"
+      >Xem lộ trình</a
+    >
+  </ui-alert>
+  }
   <dl class="assignment-detail__facts">
     <div class="assignment-detail__wide">
       <dt>Khóa học</dt>
@@ -11,7 +19,11 @@
     </div>
     <div>
       <dt>Hạn hoàn thành</dt>
-      <dd><app-due-date [dueAt]="detail.assignment.dueAt" /></dd>
+      <dd>
+        @if (pathId()) { Hạn theo từng người } @else {
+        <app-due-date [dueAt]="detail.assignment.dueAt" />
+        }
+      </dd>
     </div>
     <div>
       <dt>Yêu cầu</dt>
@@ -66,7 +78,7 @@
     <h3 id="ad-recipients" class="assignment-detail__heading">
       Học viên ({{ recipients().length }})
     </h3>
-    @if (recipients().length) {
+    @if (recipients().length) { @if (!pathId()) {
     <label
       ><input
         uiCheckbox
@@ -108,12 +120,12 @@
       <li>{{ result.name }}: {{ result.message }}</li>
       }
     </ul>
-    }
+    } }
     <ul class="assignment-detail__list">
       @for (row of recipients(); track row.recipient.id) {
       <li class="assignment-detail__recipient">
         <div class="assignment-detail__row">
-          @if (row.active) {
+          @if (row.active && !pathId()) {
           <input
             uiCheckbox
             type="checkbox"
@@ -129,7 +141,12 @@
               >{{ row.recipient.userId }}</span
             >
           </span>
-          @if (row.active) {
+          @if (row.active && pathId()) {
+          <span class="assignment-detail__muted">
+            @if (row.recipient.effectiveDueAt; as dueAt) { Hạn {{ dueAt |
+            fmtDate }} } @else { Không có hạn }
+          </span>
+          } @else if (row.active) {
           <button
             uiButton
             size="sm"

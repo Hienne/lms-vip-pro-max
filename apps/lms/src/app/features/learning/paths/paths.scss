@@ -1,0 +1,13 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.paths__placeholder {
+  min-height: 8rem;
+}
+
+.paths__sections {
+  @include ui.stack(4);
+}

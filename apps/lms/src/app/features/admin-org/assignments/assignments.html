@@ -118,7 +118,8 @@
           </button>
           <div uiTableSub>
             {{ row.summary.courseCode }}@if (row.assignment.title) { · {{
-            row.assignment.title }} }@if (row.revoked) { · Đã thu hồi }
+            row.assignment.title }} }@if (row.pathId) { · Theo lộ trình }@if
+            (row.revoked) { · Đã thu hồi }
           </div>
         </ng-template>
         <ng-template uiDataTableCell="targets" [of]="store.rows$()" let-row>
@@ -136,10 +137,12 @@
         <ng-template uiDataTableCell="time" [of]="store.rows$()" let-row>
           <div class="assignments__deadline">
             <span class="assignments__date">
-              {{ row.assignment.startAt | fmtDate }} → {{ row.assignment.dueAt |
-              fmtDate }}
+              {{ row.assignment.startAt | fmtDate }} @if (!row.pathId) { → {{
+              row.assignment.dueAt | fmtDate }} }
             </span>
-            @if (!row.revoked) {
+            @if (row.pathId) {
+            <span class="assignments__muted">Hạn theo từng người</span>
+            } @else if (!row.revoked) {
             <app-due-date
               [dueAt]="row.assignment.dueAt"
               [done]="row.done"
@@ -168,7 +171,16 @@
           }
         </ng-template>
         <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
-          @if (!row.revoked) {
+          @if (row.pathId) {
+          <a
+            uiIconButton
+            size="sm"
+            [label]="'Xem lộ trình của lượt giao ' + row.title"
+            [routerLink]="['/admin/paths', row.pathId]"
+          >
+            <ui-icon name="route" size="sm" />
+          </a>
+          } @else if (!row.revoked) {
           <div class="assignments__actions">
             <button
               uiIconButton

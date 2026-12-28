@@ -109,6 +109,24 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
       'Bấm vào một thẻ khóa để xem nội dung, hạn và bài kiểm tra bắt buộc. Nếu có quyền tham gia, bấm Bắt đầu học hoặc Tiếp tục học ở trang chi tiết.',
     ],
   ]),
+  ...screen('/paths', 'COURSE_LEARNING', [
+    [
+      'Chọn lộ trình',
+      'Mỗi lộ trình gồm các khóa cần học theo vị trí. Bấm tên lộ trình để xem các chặng. Nếu đơn vị chỉ có một lộ trình, bản đồ mở ngay.',
+    ],
+  ]),
+  ...screen('/paths/:id', 'COURSE_LEARNING', [
+    [
+      'Học tiếp theo lộ trình',
+      'Bấm Học tiếp để mở khóa nên học bây giờ. Khóa bạn đã hoàn thành trước đó vẫn được tính.',
+      'main ui-page-header',
+    ],
+    [
+      'Xem trước các chặng',
+      'Bấm tên chặng để xem các khóa bên trong. Chặng chưa mở cho biết còn thiếu gì. Khóa ghi Chờ được giao cần đơn vị giao trước khi học.',
+      '.path__stages',
+    ],
+  ]),
   ...screen('/course/:id', 'COURSE_LEARNING', [
     [
       'Chọn việc cần làm tiếp theo',
@@ -296,6 +314,28 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
       'Quản lý chương trình bên dưới lĩnh vực',
       'Chọn đúng lĩnh vực rồi bấm Thêm chương trình. Kiểm tra mã, tên và trạng thái trước khi lưu. Mục mới được xếp cuối nhánh để dễ tìm lại.',
       'main ui-tree',
+    ],
+  ]),
+  ...screen('/admin/paths', 'LEARNING_PATH_MANAGEMENT', [
+    [
+      'Tạo lộ trình cho nhóm',
+      'Bấm Tạo lộ trình ở dòng của nhóm rồi đặt tên. Lộ trình bắt đầu là bản nháp, học viên chưa thấy.',
+    ],
+    [
+      'Thêm và xếp các chặng',
+      'Trong bản nháp, thêm từng chặng, nhập tên và số ngày nếu chặng có hạn. Kéo chặng hoặc dùng nút lên, xuống để đổi thứ tự, rồi bấm Lưu nháp. Bạn có thể quay lại soạn tiếp bất cứ lúc nào.',
+    ],
+    [
+      'Thêm khóa và phát hành',
+      'Bấm Thêm khóa trong từng chặng, chọn khóa bắt buộc hay tự chọn, rồi bấm Phát hành. Chỗ nào chưa đạt sẽ có lý do ghi ngay tại chặng hoặc khóa đó.',
+    ],
+    [
+      'Sửa lộ trình đang dùng',
+      'Sửa như bản nháp rồi bấm Lưu và áp dụng. Hệ thống báo số người bị ảnh hưởng trước khi bạn xác nhận. Chặng học viên đã học xong giữ nguyên.',
+    ],
+    [
+      'Theo dõi người học',
+      'Mở Người học để xem chặng, tiến độ và hạn của từng người, lọc người quá hạn. Bấm Giao thêm để giao cho người đã ở trong nhóm, hoặc Thu hồi kèm lý do khi giao nhầm.',
     ],
   ]),
   ...screen('/admin/questions', 'QUESTION_BANK', [
@@ -724,7 +764,7 @@ export const GUIDE_STEPS: Record<GuideAudience, readonly UsageGuideStep[]> = {
       path: '/learn',
       target: '[data-guide="learner-navigation"]',
       permission: 'COURSE_LEARNING',
-      text: 'Bấm Học tập để mở Khóa học của tôi, Danh mục khóa học, Tiến độ học tập hoặc Làm bài kiểm tra. Công cụ học chứa ghi chú và chứng nhận; Cộng đồng là nơi trao đổi với đồng nghiệp.',
+      text: 'Bấm Học tập để mở Khóa học của tôi, Lộ trình học, Danh mục khóa học, Tiến độ học tập hoặc Làm bài kiểm tra. Công cụ học chứa ghi chú và chứng nhận; Cộng đồng là nơi trao đổi với đồng nghiệp.',
     },
     {
       title: 'Chọn khóa cần học',

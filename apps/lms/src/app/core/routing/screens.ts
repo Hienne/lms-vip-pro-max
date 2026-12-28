@@ -9,6 +9,7 @@ import {
   flashcardEndpoints,
   assessmentReportEndpoints,
   certificateEndpoints,
+  learningPathEndpoints,
   personalEndpoints,
   type AnyEndpoint,
   type FunctionCode,
@@ -222,6 +223,38 @@ export const SCREEN_TABLE = {
             import(
               '../../features/admin-content/training-catalog/training-catalog'
             ).then((m) => m.TrainingCatalog),
+        },
+      ],
+    },
+    LEARNING_PATH_MANAGEMENT: {
+      nav: { icon: 'route', section: 'Nội dung' },
+      screens: [
+        {
+          path: 'admin/paths',
+          title: 'Lộ trình của nhóm',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/teams/teams').then(
+              (m) => m.PathTeams,
+            ),
+        },
+        {
+          path: 'admin/paths/:id',
+          title: 'Soạn lộ trình',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/editor/editor').then(
+              (m) => m.PathEditor,
+            ),
+        },
+        {
+          path: 'admin/paths/:id/learners',
+          title: 'Người học của lộ trình',
+          mockupPage: 'paths',
+          load: () =>
+            import('../../features/admin-paths/learners/learners').then(
+              (m) => m.PathLearners,
+            ),
         },
       ],
     },
@@ -688,6 +721,24 @@ export const SCREEN_TABLE = {
         import('../../features/learning/catalog/catalog').then(
           (m) => m.Catalog,
         ),
+    },
+    {
+      path: 'paths',
+      access: 'COURSE_LEARNING',
+      title: 'Lộ trình học',
+      mockupPage: 'paths',
+      requires: [learningPathEndpoints.paths],
+      load: () =>
+        import('../../features/learning/paths/paths').then((m) => m.Paths),
+    },
+    {
+      path: 'paths/:id',
+      access: 'COURSE_LEARNING',
+      title: 'Lộ trình học',
+      mockupPage: 'paths',
+      requires: [learningPathEndpoints.path],
+      load: () =>
+        import('../../features/learning/path/path').then((m) => m.Path),
     },
     {
       path: 'leaderboard',

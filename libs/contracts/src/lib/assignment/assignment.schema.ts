@@ -56,6 +56,11 @@ export const CourseAssignmentSchema = z.object({
   status: z.string(),
   activatedAt: BackendDateTimeSchema.nullish(),
   idempotencyKey: z.string().nullish(),
+  /**
+   * The learning path that made this assignment; null when a person did. Such an assignment is
+   * read-only: each recipient has their own due date and the server refuses every change by hand.
+   */
+  pathId: z.number().int().positive().nullish(),
   rowVersion: z.number().int(),
   createTime: BackendDateTimeSchema.nullish(),
   updateTime: BackendDateTimeSchema.nullish(),
