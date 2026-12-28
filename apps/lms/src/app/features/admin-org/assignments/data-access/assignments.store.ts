@@ -18,6 +18,7 @@ import {
   type CreateGroupCommand,
   type LearningGroup,
   type Page,
+  type RemindResult,
   type RescheduleAssignmentCommand,
 } from '@lms/contracts';
 import { catchError, concatMap, from, map, of, switchMap, toArray } from 'rxjs';
@@ -87,6 +88,13 @@ const idParam = (value: string | null): number | undefined => {
   const id = Number(value);
   return value && Number.isInteger(id) && id > 0 ? id : undefined;
 };
+
+/** Who also gets an email, after the in-app sentence; empty when the server sends none. */
+function emailNote({ emailExpected, withoutEmail }: RemindResult): string {
+  if (typeof emailExpected !== 'number') return '';
+  const missing = withoutEmail ? `, ${withoutEmail} người chưa có email` : '';
+  return ` ${emailExpected} người sẽ nhận thêm email${missing}.`;
+}
 
 const newIdempotencyKey = (): string => `assign-${randomId()}`;
 
@@ -459,7 +467,7 @@ export class AssignmentsStore {
         result.reminded
           ? {
               title: `Đã gửi nhắc ${result.reminded} học viên`,
-              detail: 'Học viên nhận thông báo trong ứng dụng.',
+              detail: `Học viên nhận thông báo trong ứng dụng.${emailNote(result)}`,
             }
           : {
               title: 'Không có học viên cần nhắc',

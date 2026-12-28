@@ -314,7 +314,12 @@ export class FakeBackend {
     people: () =>
       this.users
         .filter((u) => u.status === 'active')
-        .map((u) => ({ userId: u.userId, orgId: u.orgId, teamId: u.teamId })),
+        .map((u) => ({
+          userId: u.userId,
+          orgId: u.orgId,
+          teamId: u.teamId,
+          email: u.email,
+        })),
     managedTeams: (request) => this.managedTeams(request),
     quizStatus: (quizId) => this.authoring.quizStatus(quizId),
     publishLessonQuizzes: (request, courseId, ids) => {

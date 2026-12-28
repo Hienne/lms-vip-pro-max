@@ -87,6 +87,7 @@ describe('Profile', () => {
   beforeEach(() => {
     level = LEVEL;
     badges = BADGES;
+    emailReminders = undefined;
   });
   afterEach(() => {
     document
@@ -107,6 +108,8 @@ describe('Profile', () => {
   let badges: object | null = BADGES;
   /** Whether the learner shows on leaderboards, as the server last answered. */
   let showOnLeaderboard = true;
+  /** The email choice the server answers; undefined for a server without the feature. */
+  let emailReminders: boolean | null | undefined;
 
   async function open(userId = '000005', change?: object) {
     fakeSession().user.set({ ...seedProfile(userId), ...change });
@@ -139,7 +142,7 @@ describe('Profile', () => {
     for (const request of backend.match(
       (r) => r.url === PREFERENCES_URL && r.method === 'GET',
     )) {
-      request.flush(envelopeOk({ showOnLeaderboard }));
+      request.flush(envelopeOk({ showOnLeaderboard, emailReminders }));
     }
     await settle();
   }
@@ -302,6 +305,52 @@ describe('Profile', () => {
       await open('000001');
       expect(el.querySelector('.profile__preferences')).toBeNull();
     });
+  });
+
+  describe('the reminder email choice', () => {
+    const section = () => el.querySelector<HTMLElement>('.profile__email');
+    const toggle = () => section()!.querySelector<HTMLInputElement>('input')!;
+    const words = () => section()?.textContent?.replace(/\s+/g, ' ') ?? '';
+
+    it('shows where the emails go and that a manager can still email', async () => {
+      emailReminders = true;
+      await open('000004', { email: 'an.nm@chan.test' });
+      expect(toggle().checked).toBe(true);
+      expect(toggle().getAttribute('role')).toBe('switch');
+      expect(words()).toContain('an.nm@chan.test');
+      expect(words()).toContain('Email do quản lý nhắc vẫn được gửi');
+    });
+
+    it('PUTs only this choice, then shows what the server now holds', async () => {
+      emailReminders = true;
+      await open('000004');
+      toggle().click();
+      await settle();
+      const put = backend.expectOne(
+        (r) => r.url === PREFERENCES_URL && r.method === 'PUT',
+      );
+      expect(put.request.body).toEqual({ emailReminders: false });
+      emailReminders = false;
+      put.flush(envelopeOk({ showOnLeaderboard, emailReminders }));
+      await answerPreferences();
+      expect(toggle().checked).toBe(false);
+    });
+
+    it('says so when the learner has no email', async () => {
+      emailReminders = true;
+      await open('000004', { email: null });
+      expect(words()).toContain('Bạn chưa có email');
+    });
+
+    it.each([null, undefined])(
+      'is not shown when the server answers %s',
+      async (answer) => {
+        emailReminders = answer;
+        await open('000004');
+        expect(section()).toBeNull();
+        expect(el.querySelector('.profile__preferences')).not.toBeNull();
+      },
+    );
   });
 
   it('shows no level to someone who is not a learner and asks for none', async () => {

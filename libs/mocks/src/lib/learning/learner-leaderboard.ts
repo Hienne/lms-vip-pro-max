@@ -1,7 +1,7 @@
 import {
   LeaderboardQuerySchema,
-  LearnerPreferencesSchema,
   UnitLeaderboardQuerySchema,
+  UpdateLearnerPreferencesCommandSchema,
   type LeaderboardView,
   type UnitLeaderboard,
   type LeaderboardPeriod,
@@ -47,6 +47,8 @@ const numeric = (value: string | undefined): number | undefined =>
 export class LearnerLeaderboard {
   /** Learners who hid their name from other learners' boards. */
   private readonly hidden = new Set<string>();
+  /** Learners who turned the automatic deadline emails off. */
+  private readonly emailOff = new Set<string>();
 
   constructor(private readonly directory: LearningDirectory) {}
 
@@ -163,20 +165,28 @@ export class LearnerLeaderboard {
     };
   }
 
-  /** `GET /preferences`: visible unless the caller hid their name. */
+  /** `GET /preferences`: visible and emailed unless the caller chose otherwise. */
   preferences(request: FakeRequest): LearnerPreferences {
     const caller = this.caller(request);
-    return { showOnLeaderboard: !this.hidden.has(caller.userId) };
+    return {
+      showOnLeaderboard: !this.hidden.has(caller.userId),
+      emailReminders: !this.emailOff.has(caller.userId),
+    };
   }
 
-  /** `PUT /preferences`: hides or shows the caller's name; only the caller's own can be set. */
+  /** `PUT /preferences`: changes the given choices; only the caller's own can be set. */
   updatePreferences(request: FakeRequest): LearnerPreferences {
     const caller = this.caller(request);
-    const parsed = LearnerPreferencesSchema.safeParse(request.body);
+    const parsed = UpdateLearnerPreferencesCommandSchema.safeParse(
+      request.body,
+    );
     if (!parsed.success) return refuse('validationFailed');
-    if (parsed.data.showOnLeaderboard) this.hidden.delete(caller.userId);
-    else this.hidden.add(caller.userId);
-    return parsed.data;
+    const { showOnLeaderboard, emailReminders } = parsed.data;
+    if (showOnLeaderboard === true) this.hidden.delete(caller.userId);
+    if (showOnLeaderboard === false) this.hidden.add(caller.userId);
+    if (emailReminders === true) this.emailOff.delete(caller.userId);
+    if (emailReminders === false) this.emailOff.add(caller.userId);
+    return this.preferences(request);
   }
 
   private viewer(request: FakeRequest): Learner {

@@ -26,6 +26,7 @@ import {
   ProgressResultSchema,
   SaveProgressCommandSchema,
   StudySessionSchema,
+  UpdateLearnerPreferencesCommandSchema,
 } from './learner.schema';
 
 const SESSION_ID = '550e8400-e29b-41d4-a716-446655440001';
@@ -627,6 +628,27 @@ describe('learner endpoints', () => {
       expect(
         LearnerPreferencesSchema.safeParse({ showOnLeaderboard: 'no' }).success,
       ).toBe(false);
+    });
+
+    it('reads the reminder email choice, and its absence on a server without it', () => {
+      const parse = (emailReminders?: boolean | null) =>
+        LearnerPreferencesSchema.parse({
+          showOnLeaderboard: true,
+          emailReminders,
+        }).emailReminders;
+      expect(parse(false)).toBe(false);
+      expect(parse(null)).toBeNull();
+      expect(parse()).toBeUndefined();
+    });
+
+    it('updates one preference at a time and refuses an empty change', () => {
+      const parse = (command: object) =>
+        UpdateLearnerPreferencesCommandSchema.safeParse(command);
+      expect(parse({ emailReminders: false }).data).toEqual({
+        emailReminders: false,
+      });
+      expect(parse({ showOnLeaderboard: false }).success).toBe(true);
+      expect(parse({}).success).toBe(false);
     });
   });
 

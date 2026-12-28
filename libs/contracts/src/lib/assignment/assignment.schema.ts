@@ -116,11 +116,26 @@ export const RecipientTargetSourceSchema = z.object({
 });
 export type RecipientTargetSource = z.infer<typeof RecipientTargetSourceSchema>;
 
+/** Reminder emails of one assignment; each active recipient counts in one number at most. */
+export const AssignmentEmailSummarySchema = z.object({
+  /** Reached by at least one email. */
+  emailed: z.number().int().nonnegative(),
+  withoutEmail: z.number().int().nonnegative(),
+  /** Their address is outside the list the server may write to. */
+  notAllowed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+});
+export type AssignmentEmailSummary = z.infer<
+  typeof AssignmentEmailSummarySchema
+>;
+
 export const AssignmentDetailSchema = z.object({
   assignment: CourseAssignmentSchema,
   targets: z.array(AssignmentTargetSchema),
   recipients: z.array(AssignmentRecipientSchema),
   sources: z.array(RecipientTargetSourceSchema),
+  /** Only when reading an assignment; null or absent when the server sends no reminder emails. */
+  emailSummary: AssignmentEmailSummarySchema.nullish(),
 });
 export type AssignmentDetail = z.infer<typeof AssignmentDetailSchema>;
 
@@ -168,9 +183,14 @@ export const AssignmentSummarySchema = z.object({
 });
 export type AssignmentSummary = z.infer<typeof AssignmentSummarySchema>;
 
-/** How many learners a manual reminder reached; repeats on the same day reach nobody new. */
+/**
+ * How many learners a manual reminder reached; repeats on the same day reach nobody new. Of those, how many should
+ * also get an email and how many have no address: null or absent when the server sends no reminder emails.
+ */
 export const RemindResultSchema = z.object({
   reminded: z.number().int().nonnegative(),
+  emailExpected: z.number().int().nonnegative().nullish(),
+  withoutEmail: z.number().int().nonnegative().nullish(),
 });
 export type RemindResult = z.infer<typeof RemindResultSchema>;
 

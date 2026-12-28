@@ -130,11 +130,11 @@ describe('the points and the leaderboard of the mock backend', () => {
     it('is visible by default and the choice is kept', () => {
       const read = () =>
         call(learnerEndpoints.myPreferences, login('hocvien')).body.data;
-      expect(read()).toEqual({ showOnLeaderboard: true });
+      expect(read()).toMatchObject({ showOnLeaderboard: true });
       hide('hocvien', false);
-      expect(read()).toEqual({ showOnLeaderboard: false });
+      expect(read()).toMatchObject({ showOnLeaderboard: false });
       hide('hocvien', true);
-      expect(read()).toEqual({ showOnLeaderboard: true });
+      expect(read()).toMatchObject({ showOnLeaderboard: true });
     });
 
     it("leaves the learner out of others' boards and closes the ranks, but not out of their own", () => {
@@ -150,6 +150,23 @@ describe('the points and the leaderboard of the mock backend', () => {
       const own = board('hocvien');
       expect(ids(own)).toContain('000004');
       expect(own.me.rank).toBe(ownBefore);
+    });
+
+    it('keeps the reminder email choice apart from the leaderboard choice', () => {
+      const read = () =>
+        call(learnerEndpoints.myPreferences, login('hocvien')).body.data;
+      expect(read()).toEqual({ showOnLeaderboard: true, emailReminders: true });
+      call(
+        learnerEndpoints.updateMyPreferences,
+        login('hocvien'),
+        {},
+        { emailReminders: false },
+      );
+      hide('hocvien', false);
+      expect(read()).toEqual({
+        showOnLeaderboard: false,
+        emailReminders: false,
+      });
     });
 
     it('refuses a body without the value and someone who is not a learner', () => {

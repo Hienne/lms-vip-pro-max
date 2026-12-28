@@ -88,6 +88,22 @@ export class AssignmentDetail {
     () => this.store.detail$()?.assignment.pathId ?? null,
   );
 
+  /** Who the reminder emails reached; empty when the server sends none. Rare problems show only when there are any. */
+  protected readonly emailLine = computed(() => {
+    const summary = this.store.detail$()?.emailSummary;
+    if (!summary) return '';
+    const parts = [
+      `${summary.emailed} người đã được gửi`,
+      `${summary.withoutEmail} người chưa có email`,
+    ];
+    if (summary.notAllowed)
+      parts.push(
+        `${summary.notAllowed} người có địa chỉ ngoài danh sách được phép`,
+      );
+    if (summary.failed) parts.push(`${summary.failed} người gửi lỗi`);
+    return parts.join(', ');
+  });
+
   /** Active learners first, then by name. */
   protected readonly recipients = computed(() => {
     const names = this.store.names$();

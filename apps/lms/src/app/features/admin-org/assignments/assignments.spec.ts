@@ -488,6 +488,80 @@ describe('Assignments', () => {
     expect(screen.text(document.body)).toContain('Không có học viên cần nhắc');
   });
 
+  /** Changes what the server answers to one endpoint. */
+  function patchAnswer(target: unknown, change: Record<string, unknown>) {
+    const backend = TestBed.inject(MockBackend);
+    screen.calls.mockImplementation((endpoint, request) => {
+      const reply = MockBackend.prototype.handle.call(
+        backend,
+        endpoint,
+        request,
+      );
+      if (endpoint !== target) return reply;
+      const json = JSON.parse(JSON.stringify(reply));
+      Object.assign(json.body.data, change);
+      return json;
+    });
+  }
+
+  it('tells how many reminded learners also get an email', async () => {
+    const row = await assignedRow();
+    patchAnswer(assignmentEndpoints.remindAssignment, {
+      reminded: 12,
+      emailExpected: 10,
+      withoutEmail: 2,
+    });
+    await screen.click(screen.button('Nhắc học', row));
+    expect(screen.text(document.body)).toContain('Đã gửi nhắc 12 học viên');
+    expect(screen.text(document.body)).toContain(
+      'Học viên nhận thông báo trong ứng dụng. 10 người sẽ nhận thêm email, 2 người chưa có email.',
+    );
+  });
+
+  it('says nothing about email when the server sends none', async () => {
+    const row = await assignedRow();
+    patchAnswer(assignmentEndpoints.remindAssignment, {
+      reminded: 12,
+      emailExpected: null,
+      withoutEmail: null,
+    });
+    await screen.click(screen.button('Nhắc học', row));
+    expect(screen.text(document.body)).toContain(
+      'Học viên nhận thông báo trong ứng dụng.',
+    );
+    expect(screen.text(document.body)).not.toContain('nhận thêm email');
+  });
+
+  it.each([
+    [
+      { emailed: 9, withoutEmail: 2, notAllowed: 0, failed: 0 },
+      '9 người đã được gửi, 2 người chưa có email',
+    ],
+    [
+      { emailed: 0, withoutEmail: 0, notAllowed: 1, failed: 3 },
+      '0 người đã được gửi, 0 người chưa có email, 1 người có địa chỉ ngoài danh sách được phép, 3 người gửi lỗi',
+    ],
+  ])(
+    'shows the email counts of an assignment: %o',
+    async (emailSummary, line) => {
+      const row = await assignedRow();
+      patchAnswer(assignmentEndpoints.getAssignment, { emailSummary });
+      await screen.click(row.querySelector<HTMLButtonElement>('button')!);
+      const facts = screen.text(
+        screen.drawer()!.querySelector('.assignment-detail__facts')!,
+      );
+      expect(facts).toContain('Email nhắc học');
+      expect(facts).toContain(line);
+    },
+  );
+
+  it('shows no email counts when the server sends none', async () => {
+    const row = await assignedRow();
+    patchAnswer(assignmentEndpoints.getAssignment, { emailSummary: null });
+    await screen.click(row.querySelector<HTMLButtonElement>('button')!);
+    expect(screen.text(screen.drawer()!)).not.toContain('Email nhắc học');
+  });
+
   it('changes the schedule with the assignment version', async () => {
     const row = await assignedRow();
     await screen.click(screen.button('Sửa hạn', row));

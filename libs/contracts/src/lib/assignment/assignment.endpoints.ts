@@ -79,7 +79,7 @@ export const assignmentEndpoints = {
     body: RescheduleAssignmentCommandSchema,
     response: AssignmentDetailSchema,
   }),
-  /** An in-app reminder now for active recipients who have not finished; once a day each. */
+  /** An in-app reminder, and an email when the server sends them, for active recipients who have not finished; once a day each. */
   remindAssignment: defineEndpoint({
     method: 'post',
     path: '/api/v1/learning-assignments/{assignmentId}/remind',

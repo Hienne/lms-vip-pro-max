@@ -11,6 +11,7 @@ import {
   LearnerPreferencesSchema,
   UnitLeaderboardQuerySchema,
   UnitLeaderboardSchema,
+  UpdateLearnerPreferencesCommandSchema,
   LeaderboardQuerySchema,
   LearnerCourseSchema,
   LearnerCatalogQuerySchema,
@@ -257,11 +258,11 @@ export const learnerEndpoints = {
     path: '/api/v1/me/learning/preferences',
     response: LearnerPreferencesSchema,
   }),
-  /** Shows or hides the caller's name on other learners' leaderboards; answers the preferences now in force. */
+  /** Changes the caller's own preferences, one or more at a time; answers the preferences now in force. */
   updateMyPreferences: defineEndpoint({
     method: 'put',
     path: '/api/v1/me/learning/preferences',
-    body: LearnerPreferencesSchema,
+    body: UpdateLearnerPreferencesCommandSchema,
     response: LearnerPreferencesSchema,
   }),
 } as const;
