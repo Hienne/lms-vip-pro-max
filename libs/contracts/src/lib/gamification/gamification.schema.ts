@@ -32,6 +32,8 @@ export const ConfigVersionSchema = z.object({
   firstTryThresholdPercent: z.number().int().min(0).max(100),
   communityXp: z.number().int().nonnegative(),
   communityDailyCap: z.number().int().nonnegative(),
+  /** For solving every decision of a Kịch bản, once per course; 0 for a server without Nhập vai. */
+  roleplayXp: z.number().int().nonnegative().default(0),
   levels: z.array(LevelStepSchema),
   createdBy: z.string().nullable(),
   createdAt: BackendDateTimeSchema.nullable(),
@@ -75,6 +77,7 @@ export const SaveGamificationConfigCommandSchema = z.object({
     .max(100, { error: 'Ngưỡng điểm từ 0 đến 100.' }),
   communityXp: xpField(MAX_ACTIVITY_XP, 'đóng góp cộng đồng'),
   communityDailyCap: xpField(MAX_COMMUNITY_CAP, 'trần cộng đồng mỗi ngày'),
+  roleplayXp: xpField(MAX_ACTIVITY_XP, 'hoàn thành nhập vai'),
   levels: z
     .array(LevelInputSchema)
     .min(1, { error: 'Cần ít nhất một cấp.' })
@@ -276,6 +279,7 @@ export const ImpactSourceSchema = z.object({
     'COURSE',
     'COMMUNITY',
     'ADJUSTMENT',
+    'ROLEPLAY',
   ]),
   xp: z.number().int(),
   learners: z.number().int(),

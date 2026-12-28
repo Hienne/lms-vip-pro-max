@@ -1,0 +1,35 @@
+@if (store.play$(); as play) {
+<div class="roleplay-preview">
+  <p class="roleplay-preview__hint">
+    Đây là màn hình của học viên. Câu trả lời ở đây không được lưu và không tính
+    XP.
+  </p>
+  <ui-segmented
+    label="Chế độ"
+    [options]="modes"
+    [value]="store.mode$()"
+    (valueChange)="store.switchTo($event)"
+  />
+  @if (store.mode$() === 'watch') {
+  <app-flow-player [flow]="store.flow$()" [startAt]="store.reviewStep$()" />
+  } @else {
+  <app-flow-roleplay
+    [flow]="store.flow$()"
+    [play]="play"
+    (review)="store.reviewStep($event)"
+  />
+  }
+</div>
+} @else if (store.problems$().length) {
+<ui-alert
+  tone="warning"
+  heading="Chưa chơi được. Kịch bản còn thiếu:"
+  [announce]="false"
+>
+  <ul class="roleplay-preview__problems">
+    @for (problem of store.problems$(); track $index) {
+    <li>{{ problem }}</li>
+    }
+  </ul>
+</ui-alert>
+}

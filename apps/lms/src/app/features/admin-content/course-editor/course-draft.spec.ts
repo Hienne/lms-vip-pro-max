@@ -1,11 +1,12 @@
 import { CreateCourseCommandSchema } from '@lms/contracts';
-import { courseDetailFixtures } from '@lms/mocks';
+import { courseDetailFixtures, NAPAS_FLOW, NAPAS_ROLEPLAY } from '@lms/mocks';
 import {
   draftChecks,
   emptyDraftValue,
   lessonProblem,
   mergeLive,
   newBlock,
+  newChapter,
   newLesson,
   toCreateCourseCommand,
   toDraftValue,
@@ -239,6 +240,103 @@ describe('course draft', () => {
     expect(lessonProblem({ ...quiz, quizId: 3 })).toBeNull();
   });
 
+  it('sends back the Mô phỏng luồng of a loaded flow block, and no flow for other blocks', () => {
+    const detail = courseDetailFixtures.find((d) =>
+      d.chapters
+        .flatMap((c) => c.lessons)
+        .some((l) => l.blocks.some((b) => b.block.blockType === 'flow')),
+    )!;
+    const blocks = toSaveDraftCommand(toDraftValue(detail), 0)
+      .chapters.flatMap((c) => c.lessons)
+      .flatMap((l) => l.blocks);
+    const flow = blocks.find((b) => b.blockType === 'flow')!;
+
+    expect(flow.flow).toEqual(NAPAS_FLOW);
+    expect(flow.roleplay).toEqual(NAPAS_ROLEPLAY);
+    expect(flow.steps).toEqual([]);
+    expect(blocks.find((b) => b.blockType === 'process')).not.toHaveProperty(
+      'flow',
+    );
+  });
+
+  it('names the block and decision of an unfinished Kịch bản, apart from the content check', () => {
+    const roleplay = structuredClone(NAPAS_ROLEPLAY);
+    roleplay.decisions[0].options.forEach((o) => (o.right = false));
+    const lesson = {
+      ...newLesson(1),
+      blocks: [
+        { ...newBlock('flow'), title: 'NAPAS', flow: NAPAS_FLOW, roleplay },
+      ],
+    };
+    expect(lessonProblem(lesson)).toMatch(
+      /^Khối “NAPAS”: quyết định ở bước \d+ chưa có đáp án đúng\.$/,
+    );
+    const failing = draftChecks({
+      ...toDraftValue(eod),
+      chapters: [{ ...newChapter(1), lessons: [lesson] }],
+    }).filter((c) => !c.ok && !c.optional);
+    expect(failing.map((c) => c.label)).toEqual([
+      'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
+    ]);
+  });
+
+  it('flags a block that requires Nhập vai without a Kịch bản', () => {
+    const lesson = {
+      ...newLesson(1),
+      blocks: [
+        {
+          ...newBlock('flow'),
+          title: 'NAPAS',
+          flow: NAPAS_FLOW,
+          completionMode: 'roleplay' as const,
+        },
+      ],
+    };
+    expect(lessonProblem(lesson)).toBe(
+      'Khối “NAPAS”: cần hoàn thành nhập vai nhưng chưa có Kịch bản.',
+    );
+    expect(
+      draftChecks({
+        ...toDraftValue(eod),
+        chapters: [{ ...newChapter(1), lessons: [lesson] }],
+      }).find(
+        (c) =>
+          c.label === 'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
+      )?.ok,
+    ).toBe(false);
+  });
+
+  it('sends no Kịch bản for a watch-only flow block', () => {
+    const block = { ...newBlock('flow'), flow: NAPAS_FLOW };
+    expect(block.roleplay).toBeNull();
+    const [saved] = toSaveDraftCommand(
+      {
+        ...toDraftValue(eod),
+        chapters: [
+          { ...newChapter(1), lessons: [{ ...newLesson(1), blocks: [block] }] },
+        ],
+      },
+      0,
+    ).chapters[0].lessons[0].blocks;
+    expect(saved).not.toHaveProperty('roleplay');
+  });
+
+  it('starts a new flow block empty and flags it until it has a step', () => {
+    const block = newBlock('flow');
+    expect(block.flow).toEqual({ version: 1, objects: [], steps: [] });
+    expect(block.completionMode).toBe('manual');
+    expect(lessonProblem({ ...newLesson(1), blocks: [block] })).toBe(
+      'Khối Mô phỏng luồng “Mô phỏng luồng” chưa có bước chuyển nào.',
+    );
+    expect(
+      lessonProblem({
+        ...newLesson(1),
+        blocks: [{ ...block, flow: NAPAS_FLOW }],
+      }),
+    ).toBeNull();
+    expect(newBlock('text').flow).toBeNull();
+  });
+
   it('flags a content lesson without blocks or without its file', () => {
     expect(lessonProblem(newLesson(1))).toBe('Thiếu nội dung');
     expect(
@@ -268,14 +366,31 @@ describe('course draft', () => {
   // labels. Change both sides together.
   it('keeps the required check labels the drafting assistant copies on the server', () => {
     const quiz = { id: 2, status: 'CLOSED' as const, selectionMode: 'FIXED' };
-    const checks = draftChecks({ ...toDraftValue(eod), finalQuizId: '2' }, [
-      quiz,
-    ]);
+    const value = toDraftValue(eod);
+    // The scenario check only shows for a course that has a Kịch bản.
+    const roleplay = {
+      ...newLesson(9),
+      blocks: [
+        { ...newBlock('flow'), flow: NAPAS_FLOW, roleplay: NAPAS_ROLEPLAY },
+      ],
+    };
+    const checks = draftChecks(
+      {
+        ...value,
+        finalQuizId: '2',
+        chapters: [
+          ...value.chapters,
+          { ...newChapter(9), lessons: [roleplay] },
+        ],
+      },
+      [quiz],
+    );
 
     expect(checks.filter((c) => !c.optional).map((c) => c.label)).toEqual([
       'Có tên khóa học và chương trình',
       'Có ít nhất 1 bài học',
       'Mọi bài học có nội dung, đủ tệp hoặc đã chọn bài kiểm tra',
+      'Mọi Kịch bản Nhập vai có đủ nội dung và đáp án đúng',
       'Bài kiểm tra cuối khóa đã xuất bản',
       'Đã chọn mức độ khóa học',
     ]);

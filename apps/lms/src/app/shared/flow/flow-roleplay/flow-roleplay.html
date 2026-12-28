@@ -1,0 +1,222 @@
+<div class="flow-roleplay" [class.flow-roleplay--scene]="store.showScene$()">
+  @if (store.showScene$()) {
+  <div class="flow-roleplay__main">
+    <div uiCard class="flow-roleplay__stage">
+      <app-flow-canvas
+        [objects]="store.objects$()"
+        [steps]="store.flow$().steps"
+        [active]="store.active$()"
+        [roleId]="store.roleId$()"
+        [pickable]="store.pickable$()"
+        [reducedMotion]="store.reducedMotion$()"
+        (selected)="store.pick($event)"
+        (failed)="store.sceneFailed()"
+      />
+    </div>
+    <p class="flow-roleplay__note">
+      Kéo để xoay · cuộn để phóng to · bấm vào nơi nhận để chọn việc
+    </p>
+  </div>
+  } @else if (store.log$().length) {
+  <ol class="flow-roleplay__log" aria-label="Diễn biến">
+    @for (entry of store.log$(); track entry.id) {
+    <li class="flow-roleplay__entry">
+      <ui-icon
+        size="sm"
+        [name]="logMark[entry.kind].icon"
+        [label]="logMark[entry.kind].label"
+      />
+      <span class="flow-roleplay__entry-text">
+        <span>{{ entry.title }}</span>
+        <span class="flow-roleplay__note">{{ entry.text }}</span>
+      </span>
+    </li>
+    }
+  </ol>
+  }
+
+  <div uiCard padded>
+    <div class="flow-roleplay__panel">
+      @switch (store.phase$()) { @case ('intro') {
+      <h3 class="flow-roleplay__heading" tabindex="-1">
+        Vai của bạn: {{ store.roleName$() }}
+      </h3>
+      <p class="flow-roleplay__text">{{ store.context$() }}</p>
+      <p class="flow-roleplay__note">
+        Có {{ store.total$() }} quyết định. Chọn chưa đúng thì bạn xem hậu quả
+        rồi thử lại ngay tại bước đó.
+      </p>
+      <div>
+        <button
+          uiButton
+          type="button"
+          variant="primary"
+          (click)="store.start()"
+        >
+          Bắt đầu
+        </button>
+      </div>
+      } @case ('running') {
+      <div class="flow-roleplay__running" aria-live="polite">
+        <h3 class="flow-roleplay__heading" tabindex="-1">
+          {{ store.step$()?.title }}
+        </h3>
+        <p class="flow-roleplay__note">{{ store.route$() }}</p>
+        @if (store.step$()?.description; as description) {
+        <p class="flow-roleplay__text">{{ description }}</p>
+        }
+      </div>
+      <div>
+        <button uiButton type="button" size="sm" (click)="store.next()">
+          Bước tiếp<ui-icon name="arrow-right" size="sm" />
+        </button>
+      </div>
+      } @case ('asking') { @if (store.decision$()?.situation; as situation) {
+      <ui-alert
+        tone="warning"
+        [announce]="false"
+        [heading]="'Tình huống: ' + situation.title"
+      >
+        <span class="flow-roleplay__text">{{ situation.text }}</span>
+      </ui-alert>
+      }
+      <p class="flow-roleplay__note">
+        Đến lượt {{ store.roleName$() }} · Quyết định {{ store.counter$() }}
+      </p>
+      <h3 class="flow-roleplay__heading" tabindex="-1" [id]="uid + '-question'">
+        {{ store.prompt$() }}
+      </h3>
+      <div
+        class="flow-roleplay__options"
+        role="radiogroup"
+        [attr.aria-labelledby]="uid + '-question'"
+      >
+        @for (option of store.options$(); track option.id) {
+        <ui-option-card [title]="option.label" [description]="option.tag">
+          <input
+            type="radio"
+            [name]="uid + '-option'"
+            [checked]="store.selectedId$() === option.id"
+            [disabled]="option.tried || store.isAnswering$()"
+            (change)="store.select(option.id)"
+          />
+        </ui-option-card>
+        }
+      </div>
+      @if (store.narrowed$(); as narrowed) {
+      <div class="flow-roleplay__narrowed">
+        <span class="flow-roleplay__note" aria-live="polite"
+          >{{ narrowed }}</span
+        >
+        <button
+          uiButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          (click)="store.showAllOptions()"
+        >
+          Hiện tất cả
+        </button>
+      </div>
+      } @if (store.answerError$(); as error) {
+      <ui-alert tone="danger">
+        {{ error.message }} Lựa chọn của bạn vẫn còn, bấm “Thực hiện” để gửi
+        lại.
+      </ui-alert>
+      }
+      <div>
+        <button
+          uiButton
+          type="button"
+          variant="primary"
+          [disabled]="!store.canAnswer$()"
+          (click)="store.answer()"
+        >
+          Thực hiện
+        </button>
+      </div>
+      } @case ('wrong') { @if (store.outcome$(); as outcome) {
+      <p class="flow-roleplay__note">Bạn chọn: {{ outcome.label }}</p>
+      <h3 class="flow-roleplay__heading" tabindex="-1">
+        Điều xảy ra tiếp theo
+      </h3>
+      <p class="flow-roleplay__text">{{ outcome.answer.consequence }}</p>
+      <p class="flow-roleplay__text">
+        <strong>Vì sao:</strong> {{ outcome.answer.why }}
+      </p>
+      <div>
+        <button
+          uiButton
+          type="button"
+          variant="primary"
+          (click)="store.retry()"
+        >
+          <ui-icon name="rotate-ccw" size="sm" />Thử lại bước này
+        </button>
+      </div>
+      } } @case ('right') { @if (store.outcome$(); as outcome) {
+      <p class="flow-roleplay__note">Bạn chọn: {{ outcome.label }}</p>
+      <h3 class="flow-roleplay__heading" tabindex="-1">
+        <ui-icon name="circle-check" size="sm" /> Đúng hướng
+      </h3>
+      <p class="flow-roleplay__text">{{ outcome.answer.consequence }}</p>
+      <p class="flow-roleplay__text">
+        <strong>Vì sao:</strong> {{ outcome.answer.why }}
+      </p>
+      <div>
+        <button
+          uiButton
+          type="button"
+          variant="primary"
+          (click)="store.proceed()"
+        >
+          Đi tiếp<ui-icon name="arrow-right" size="sm" />
+        </button>
+      </div>
+      } } @case ('done') {
+      <h3 class="flow-roleplay__heading" tabindex="-1">
+        Bạn đã xử lý xong luồng này
+      </h3>
+      <p class="flow-roleplay__text">
+        Đúng ngay lần đầu: {{ store.rightFirst$() }}/{{ store.total$() }} quyết
+        định.
+      </p>
+      @if (store.review$().length) {
+      <p class="flow-roleplay__note" [id]="uid + '-review'">
+        Nên xem lại các bước này trong “Xem luồng”:
+      </p>
+      <ul
+        class="flow-roleplay__review"
+        [attr.aria-labelledby]="uid + '-review'"
+      >
+        @for (item of store.review$(); track item.index) {
+        <li>
+          <button
+            uiButton
+            type="button"
+            variant="ghost"
+            class="flow-roleplay__review-item"
+            (click)="review.emit(item.index)"
+          >
+            {{ item.label }}
+          </button>
+        </li>
+        }
+      </ul>
+      } @else {
+      <p class="flow-roleplay__text">Không có bước nào cần xem lại.</p>
+      }
+      <div>
+        <button
+          uiButton
+          type="button"
+          variant="primary"
+          (click)="store.start()"
+        >
+          <ui-icon name="rotate-ccw" size="sm" />Chơi lại
+        </button>
+      </div>
+      } }
+    </div>
+  </div>
+</div>

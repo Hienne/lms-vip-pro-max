@@ -223,6 +223,7 @@ describe('Leaderboard', () => {
         ['Đạt ngay lần đầu', '+20'],
         ['Khóa học hoàn thành', '+0'],
         ['Cộng đồng', '+0'],
+        ['Nhập vai', '+0'],
         ['Điều chỉnh', '+0'],
       ]);
     });
@@ -503,6 +504,7 @@ describe('Leaderboard', () => {
         'firstTryBonus',
         'courses',
         'community',
+        'roleplay',
         'adjustments',
       ]);
     });

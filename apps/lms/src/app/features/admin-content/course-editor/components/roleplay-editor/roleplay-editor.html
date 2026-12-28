@@ -1,0 +1,342 @@
+<ui-section-card title="Nhập vai">
+  @if (store.roleplay$(); as roleplay) {
+  <button
+    slot="action"
+    uiButton
+    type="button"
+    size="sm"
+    (click)="store.setPreviewing(true)"
+  >
+    <ui-icon name="play" size="sm" />Xem thử
+  </button>
+  <button
+    slot="action"
+    uiButton
+    type="button"
+    variant="danger-ghost"
+    size="sm"
+    (click)="store.drop()"
+  >
+    <ui-icon name="trash-2" size="sm" />Bỏ kịch bản
+  </button>
+  <div class="roleplay-editor">
+    <ui-field
+      label="Vai"
+      required
+      hint="Đối tượng mà học viên đảm nhận khi nhập vai."
+    >
+      <select
+        uiSelect
+        [value]="roleplay.role ?? ''"
+        (change)="store.setRole(text($event))"
+      >
+        <option value="" [selected]="!roleplay.role">Chọn Vai</option>
+        @if (!known(roleplay.role)) {
+        <option [value]="roleplay.role" selected>Đối tượng đã bị xóa</option>
+        } @for (object of store.objects$(); track object.id) {
+        <option [value]="object.id" [selected]="object.id === roleplay.role">
+          {{ object.name }}
+        </option>
+        }
+      </select>
+    </ui-field>
+    <ui-field
+      label="Bối cảnh"
+      required
+      hint="Học viên đọc phần này trước khi bắt đầu."
+    >
+      <textarea
+        uiTextarea
+        rows="3"
+        [attr.maxlength]="limits.text"
+        [value]="roleplay.context"
+        (input)="store.setContext(text($event))"
+      ></textarea>
+    </ui-field>
+
+    <div>
+      <label class="roleplay-editor__check">
+        <input
+          type="checkbox"
+          uiSwitch
+          [attr.aria-describedby]="'must-finish-' + roleplay.key"
+          [checked]="mustFinish()"
+          (change)="mustFinishChange.emit(checked($event))"
+        />
+        Cần hoàn thành nhập vai
+      </label>
+      <p class="roleplay-editor__hint" [id]="'must-finish-' + roleplay.key">
+        Khối chỉ hoàn thành khi học viên trả lời đúng mọi quyết định. Tắt thì
+        khối hoàn thành khi học viên chuyển tiếp.
+      </p>
+    </div>
+
+    @if (store.rows$().length) {
+    <ol class="roleplay-editor__decisions" aria-label="Quyết định của Vai">
+      @for (row of store.rows$(); track row.decision.id) {
+      <li class="roleplay-editor__decision">
+        <button
+          uiButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="roleplay-editor__toggle"
+          [attr.aria-expanded]="row.open"
+          [attr.aria-controls]="'decision-' + row.decision.id"
+          (click)="store.toggle(row.decision.id)"
+        >
+          <ui-icon
+            [name]="row.open ? 'chevron-up' : 'chevron-down'"
+            size="sm"
+          />
+          <span class="roleplay-editor__decision-text">
+            <span class="roleplay-editor__decision-title">{{ row.title }}</span>
+            <span class="roleplay-editor__hint">{{ row.route }}</span>
+          </span>
+        </button>
+        @if (row.problems.length) {
+        <ul class="roleplay-editor__problems">
+          @for (problem of row.problems; track $index) {
+          <li>
+            <ui-icon name="triangle-alert" size="sm" label="Còn thiếu" />{{
+            problem }}
+          </li>
+          }
+        </ul>
+        }
+        <div
+          class="roleplay-editor__form"
+          [id]="'decision-' + row.decision.id"
+          [hidden]="!row.open"
+        >
+          @if (row.open) {
+          <ui-field label="Dừng trước bước">
+            <select
+              uiSelect
+              (change)="store.updateDecision(row.decision.id, { step: text($event) })"
+            >
+              @if (row.broken) {
+              <option [value]="row.decision.step" selected>
+                Bước đã bị xóa
+              </option>
+              } @for (step of row.steps; track step.id) {
+              <option
+                [value]="step.id"
+                [selected]="step.id === row.decision.step"
+              >
+                {{ step.label }}
+              </option>
+              }
+            </select>
+          </ui-field>
+
+          <label class="roleplay-editor__check">
+            <input
+              type="checkbox"
+              uiSwitch
+              [checked]="!!row.decision.situation"
+              (change)="store.setSituation(row.decision.id, checked($event))"
+            />
+            Có Tình huống phải xử lý ở bước này
+          </label>
+          @if (row.decision.situation; as situation) {
+          <ui-field label="Tên tình huống">
+            <input
+              uiInput
+              [attr.maxlength]="limits.situationTitle"
+              [value]="situation.title"
+              (input)="store.updateSituation(row.decision.id, { title: text($event) })"
+            />
+          </ui-field>
+          <ui-field label="Nội dung tình huống">
+            <textarea
+              uiTextarea
+              rows="2"
+              [attr.maxlength]="limits.text"
+              [value]="situation.text"
+              (input)="store.updateSituation(row.decision.id, { text: text($event) })"
+            ></textarea>
+          </ui-field>
+          }
+
+          <ui-field
+            label="Câu hỏi"
+            hint="Để trống thì học viên thấy “Bạn làm gì tiếp?”."
+          >
+            <input
+              uiInput
+              [attr.maxlength]="limits.prompt"
+              [value]="row.decision.prompt"
+              (input)="store.updateDecision(row.decision.id, { prompt: text($event) })"
+            />
+          </ui-field>
+
+          @for (option of row.decision.options; track option.id; let i = $index)
+          {
+          <div
+            class="roleplay-editor__option"
+            role="group"
+            [attr.aria-label]="'Lựa chọn ' + (i + 1)"
+          >
+            <div class="roleplay-editor__option-head">
+              <label class="roleplay-editor__check">
+                <input
+                  type="radio"
+                  [name]="'right-' + row.decision.id"
+                  [checked]="option.right"
+                  (change)="store.markRight(row.decision.id, option.id)"
+                />
+                Đáp án đúng
+              </label>
+              <button
+                uiIconButton
+                type="button"
+                variant="danger"
+                size="sm"
+                [label]="'Xóa lựa chọn ' + (i + 1)"
+                (click)="store.removeOption(row.decision.id, option.id)"
+              >
+                <ui-icon name="trash-2" size="sm" />
+              </button>
+            </div>
+            <div class="roleplay-editor__pair">
+              <ui-field [label]="'Lựa chọn ' + (i + 1)">
+                <input
+                  uiInput
+                  [attr.maxlength]="limits.label"
+                  [value]="option.label"
+                  (input)="store.updateOption(row.decision.id, option.id, { label: text($event) })"
+                />
+              </ui-field>
+              <ui-field label="Nơi nhận">
+                <select
+                  uiSelect
+                  (change)="store.updateOption(row.decision.id, option.id, { target: text($event) || null })"
+                >
+                  <option value="" [selected]="option.target === null">
+                    Tự xử lý
+                  </option>
+                  @if (!known(option.target)) {
+                  <option [value]="option.target" selected>
+                    Đối tượng đã bị xóa
+                  </option>
+                  } @for (object of store.objects$(); track object.id) {
+                  <option
+                    [value]="object.id"
+                    [selected]="object.id === option.target"
+                  >
+                    {{ object.name }}
+                  </option>
+                  }
+                </select>
+              </ui-field>
+            </div>
+            <ui-field label="Hậu quả">
+              <textarea
+                uiTextarea
+                rows="2"
+                [attr.maxlength]="limits.text"
+                [value]="option.consequence"
+                (input)="store.updateOption(row.decision.id, option.id, { consequence: text($event) })"
+              ></textarea>
+            </ui-field>
+            <ui-field label="Vì sao">
+              <textarea
+                uiTextarea
+                rows="2"
+                [attr.maxlength]="limits.text"
+                [value]="option.why"
+                (input)="store.updateOption(row.decision.id, option.id, { why: text($event) })"
+              ></textarea>
+            </ui-field>
+          </div>
+          }
+          <div class="roleplay-editor__actions">
+            <button
+              uiButton
+              type="button"
+              size="sm"
+              [disabled]="row.decision.options.length >= limits.options"
+              (click)="store.addOption(row.decision.id)"
+            >
+              <ui-icon name="plus" size="sm" />Thêm lựa chọn
+            </button>
+            <button
+              uiButton
+              type="button"
+              variant="danger-ghost"
+              size="sm"
+              (click)="store.removeDecision(row.decision.id)"
+            >
+              <ui-icon name="trash-2" size="sm" />Xóa quyết định
+            </button>
+          </div>
+          }
+        </div>
+      </li>
+      }
+    </ol>
+    }
+    <div>
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        [disabled]="!store.canAddDecision$()"
+        (click)="store.addDecision()"
+      >
+        <ui-icon name="plus" size="sm" />Thêm quyết định
+      </button>
+    </div>
+
+    @if (store.wholeProblems$().length) {
+    <ui-alert tone="warning" [announce]="false">
+      @for (problem of store.wholeProblems$(); track $index) {
+      <div>{{ problem }}</div>
+      }
+    </ui-alert>
+    } @else if (store.complete$()) {
+    <p class="roleplay-editor__hint">Kịch bản đã đủ để xuất bản.</p>
+    } @if (courseId(); as courseId) {
+    <app-roleplay-results
+      [courseId]="courseId"
+      [flow]="flow()"
+      [roleplay]="roleplay"
+    />
+    }
+  </div>
+  } @else {
+  <div class="roleplay-editor">
+    <p class="roleplay-editor__hint">
+      Học viên nhận một Vai, luồng dừng ở các bước bạn chọn và hỏi họ làm gì
+      tiếp. Không bật thì học viên chỉ xem luồng.
+    </p>
+    @if (!store.hasSteps$()) {
+    <p class="roleplay-editor__hint">Thêm bước chuyển cho luồng trước.</p>
+    }
+    <div>
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        [disabled]="!store.hasSteps$()"
+        (click)="store.start()"
+      >
+        <ui-icon name="plus" size="sm" />Bật Nhập vai
+      </button>
+    </div>
+  </div>
+  }
+</ui-section-card>
+
+<ng-template
+  [uiDrawer]="store.previewing$()"
+  uiDrawerTitle="Xem thử Nhập vai"
+  uiDrawerVariant="dialog"
+  uiDrawerSize="full"
+  (uiDrawerDismiss)="store.setPreviewing(false)"
+>
+  @if (store.roleplay$(); as roleplay) {
+  <app-roleplay-preview [flow]="flow()" [roleplay]="roleplay" />
+  }
+</ng-template>

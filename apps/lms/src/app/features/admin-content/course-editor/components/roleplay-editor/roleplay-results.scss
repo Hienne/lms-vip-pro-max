@@ -1,0 +1,18 @@
+@use 'ui';
+
+.roleplay-results {
+  @include ui.stack(2);
+  padding-top: ui.space(3);
+  border-top: 1px solid ui.color(border);
+
+  &__heading {
+    @include ui.text(sm);
+    margin: 0;
+    font-weight: ui.weight(semibold);
+  }
+
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+}

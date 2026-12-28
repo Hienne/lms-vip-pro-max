@@ -1,0 +1,88 @@
+@use 'ui';
+
+.roleplay-editor {
+  @include ui.stack(4);
+
+  &__decisions,
+  &__problems {
+    @include ui.stack(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__decision {
+    @include ui.stack(2);
+    padding-bottom: ui.space(2);
+    border-bottom: 1px solid ui.color(border);
+  }
+
+  &__toggle {
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    text-align: left;
+    white-space: normal;
+  }
+
+  &__decision-title {
+    @include ui.text(sm);
+    font-weight: ui.weight(semibold);
+  }
+
+  &__decision-text {
+    @include ui.stack(1);
+    min-width: 0;
+  }
+
+  &__hint {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__problems li {
+    @include ui.row(2);
+    @include ui.text(sm);
+    flex-wrap: nowrap;
+  }
+
+  &__form {
+    @include ui.stack(3);
+    padding-inline-start: ui.space(4);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__option {
+    @include ui.stack(3);
+    padding-top: ui.space(3);
+    border-top: 1px solid ui.color(border);
+  }
+
+  &__option-head {
+    @include ui.row(2);
+    justify-content: space-between;
+  }
+
+  &__pair {
+    display: grid;
+    gap: ui.space(3);
+
+    @include ui.bp(sm) {
+      grid-template-columns: 2fr 1fr;
+    }
+  }
+
+  &__check {
+    @include ui.row(2);
+    @include ui.text(sm);
+    cursor: pointer;
+  }
+
+  &__actions {
+    @include ui.row(2);
+    flex-wrap: wrap;
+  }
+}

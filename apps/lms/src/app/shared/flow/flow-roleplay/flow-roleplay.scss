@@ -1,0 +1,111 @@
+@use 'ui';
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+.flow-roleplay {
+  @include ui.stack(4);
+  max-width: ui.layout(reading);
+
+  // Layout A: the scene with the decision beside it, or under it where the block is narrow.
+  &--scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    max-width: none;
+
+    @include ui.cq(sm) {
+      grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem);
+    }
+  }
+
+  &__main {
+    @include ui.stack(2);
+    min-width: 0;
+  }
+
+  &__stage {
+    height: clamp(16rem, 40vh, 20rem);
+    overflow: hidden;
+
+    @include ui.cq(sm) {
+      height: clamp(18rem, 50vh, 30rem);
+    }
+  }
+
+  &__narrowed {
+    @include ui.row(2);
+    justify-content: space-between;
+  }
+
+  &__log {
+    @include ui.stack(3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__entry {
+    @include ui.row(2);
+    flex-wrap: nowrap;
+    align-items: flex-start;
+
+    ui-icon {
+      flex: none;
+      margin-top: ui.space(1);
+      color: ui.color(text-muted);
+    }
+  }
+
+  &__entry-text {
+    display: grid;
+    min-width: 0;
+  }
+
+  &__panel,
+  &__running {
+    @include ui.stack(3);
+  }
+
+  &__heading {
+    margin: 0;
+    font-size: ui.text-size(lg);
+
+    // Focus lands here only by script, to move the reader along.
+    &:focus {
+      outline: none;
+    }
+  }
+
+  // The author's line breaks are kept; the text is never HTML.
+  &__text {
+    margin: 0;
+    white-space: pre-line;
+  }
+
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__review {
+    @include ui.stack(1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__review-item {
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    text-align: left;
+    white-space: normal;
+  }
+
+  &__options {
+    @include ui.stack(2);
+  }
+}

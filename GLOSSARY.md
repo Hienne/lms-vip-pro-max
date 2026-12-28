@@ -25,6 +25,49 @@ _Avoid_: video lesson, bài học video (a lesson may hold several blocks of dif
 The spoken words of one Video Block as ordered text lines, each optionally anchored to a time in the video. A Video Block has at most one Transcript; it is the only text the lesson assistant can read from a video.
 _Avoid_: subtitle, phụ đề, script, caption
 
+**Mô phỏng luồng**:
+A block of a lesson that shows a business process as named Đối tượng laid out on a floor, and plays it
+back to the learner one step at a time, each step a hand-off between two Đối tượng. Only the author builds
+it; the assistant never proposes one. It sits beside the Quy trình block, which stays a plain numbered list.
+_Avoid_: sơ đồ 3D, flow diagram, quy trình 3D (the Quy trình block is a different, simpler block)
+
+**Đối tượng**:
+One participant of a Mô phỏng luồng, such as a customer, a teller, a channel or a system, with a name the
+author gives it and one kind from a fixed set.
+_Avoid_: node, vật thể, thành phần
+
+**Bước chuyển**:
+One action in the ordered playback of a Mô phỏng luồng: one Đối tượng hands something to another, or one
+Đối tượng works on its own. It has a title and an optional description. The author makes one by dragging a line
+from one Đối tượng to another. A line between two Đối tượng exists only while at least one Bước chuyển
+uses it; it is never a thing of its own.
+_Avoid_: liên kết, link, edge, bước (also used for Quy trình steps and for the steps of the course editor)
+
+**Nhập vai**:
+The mode of a Mô phỏng luồng in which the learner handles the flow: it runs by itself, stops at each
+Quyết định của Vai and asks what to do next. The other mode is **Xem luồng**, which only plays the flow back.
+Offered only when the author has written a Kịch bản.
+_Avoid_: đóng vai, chế độ chơi, game
+
+**Vai**:
+The one Đối tượng of the flow the learner plays in Nhập vai.
+_Avoid_: vai trò (a set of permissions of an account), nhân vật
+
+**Kịch bản**:
+Everything the author writes for Nhập vai on one Mô phỏng luồng: the Vai, the context and the Quyết định của
+Vai. It holds the answer key, so a learner never receives it. At most one per block.
+_Avoid_: script, tình huống (one part of it)
+
+**Quyết định của Vai**:
+One point of a Kịch bản, tied to a Bước chuyển, where the flow stops and the learner picks an action. One
+action is right; each has a consequence and an explanation.
+_Avoid_: câu hỏi, quyết định alone (also a kind of Đối tượng)
+
+**Tình huống**:
+Something that goes wrong at a Bước chuyển, such as an external system that does not answer. The Vai handles
+it through the Quyết định của Vai it belongs to, then the step runs as planned.
+_Avoid_: lỗi, sự cố, nhánh
+
 ## Soạn cùng trợ lý
 
 The way an author builds a new course with the assistant from one source document: the assistant reads

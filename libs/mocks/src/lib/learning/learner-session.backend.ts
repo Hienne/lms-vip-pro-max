@@ -196,6 +196,26 @@ export class LearnerStudy {
     return ok(result);
   }
 
+  /** Every decision of the block's Kịch bản is solved: only a block that requires the run is done. */
+  finishRoleplay(record: EnrollmentRecord, { block }: BlockDetail): void {
+    const progress = record.blocks.find((b) => b.blockId === block.id);
+    if (
+      block.completionMode !== 'roleplay' ||
+      !progress ||
+      progress.status === 'completed'
+    )
+      return;
+    const at = iso(now());
+    progress.rowVersion += 1;
+    progress.startedAt ??= at;
+    progress.lastAccessAt = at;
+    progress.updateTime = at;
+    progress.status = 'completed';
+    progress.completedAt = at;
+    progress.progressPercent = 100;
+    this.rollUp(record, block.lessonId, block.id);
+  }
+
   private view(
     lease: Lease,
     record: EnrollmentRecord,

@@ -1,0 +1,42 @@
+<div class="roleplay-results">
+  <h4 class="roleplay-results__heading">Kết quả của học viên</h4>
+  @if (store.error$(); as error) {
+  <ui-error-state [message]="error.message" (retry)="store.retry()" />
+  } @else if (store.isLoading$()) {
+  <div uiSkeleton variant="block"></div>
+  } @else if (store.isEmpty$()) {
+  <p class="roleplay-results__note">Chưa có học viên nào trả lời.</p>
+  } @else {
+  <p class="roleplay-results__note">
+    Gộp mọi phiên bản của khóa học. Mỗi người tính một lần, theo câu trả lời đầu
+    tiên.
+  </p>
+  <div uiTableWrap>
+    <table uiTable responsive>
+      <caption class="sr-only">
+        Kết quả theo quyết định
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Quyết định</th>
+          <th scope="col">Đã trả lời</th>
+          <th scope="col">Đúng ngay lần đầu</th>
+          <th scope="col">Chọn sai nhiều nhất</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of store.rows$(); track row.id) {
+        <tr>
+          <td data-label="Quyết định">
+            <span uiTablePrimary>{{ row.title }}</span>
+          </td>
+          <td data-label="Đã trả lời">{{ row.answered }}</td>
+          <td data-label="Đúng ngay lần đầu">{{ row.rightFirst }}</td>
+          <td data-label="Chọn sai nhiều nhất">{{ row.commonWrong }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</div>

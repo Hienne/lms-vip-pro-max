@@ -3,7 +3,7 @@ import { BackendDateTimeSchema } from '../http/datetime';
 import { PageSchema } from '../http/page';
 import {
   CourseCardSchema,
-  CourseDetailSchema,
+  LearnerCourseDetailSchema,
   CourseListQuerySchema,
 } from '../course/course.schema';
 
@@ -95,7 +95,7 @@ export type CompletionSummary = z.infer<typeof CompletionSummarySchema>;
 /** The caller's enrolment with the revision they received and their progress per lesson and block. */
 export const EnrollmentDetailSchema = z.object({
   enrollment: CourseEnrollmentSchema,
-  content: CourseDetailSchema,
+  content: LearnerCourseDetailSchema,
   lessons: z.array(LessonProgressSchema),
   blocks: z.array(BlockProgressSchema),
   /** Optional during rollout; an absent evaluation must never be inferred as passed. */
@@ -301,7 +301,7 @@ export type LearningProgressOverview = z.infer<
 /** A course the caller can see: its card and its content (the enrolled revision, else the published one). */
 export const LearnerCourseSchema = z.object({
   card: CourseCardSchema,
-  content: CourseDetailSchema,
+  content: LearnerCourseDetailSchema,
 });
 export type LearnerCourse = z.infer<typeof LearnerCourseSchema>;
 
@@ -492,6 +492,8 @@ export const PointPartsSchema = z.object({
   courses: z.number().int().nonnegative(),
   /** The XP of community answers accepted or marked helpful, capped per day by the server. */
   community: z.number().int().nonnegative(),
+  /** The XP of each Kịch bản finished, once per course; 0 from a server without Nhập vai. */
+  roleplay: z.number().int().nonnegative().default(0),
   /** The net of an admin's corrections; the only part that can be negative. */
   adjustments: z.number().int(),
 });

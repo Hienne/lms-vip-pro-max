@@ -3,6 +3,11 @@ import {
   courseEndpoints,
   gamificationEndpoints,
   learnerEndpoints,
+  RoleplayAnswerBodySchema,
+  roleplayEndpoints,
+  type RoleplayAnswer,
+  type RoleplayDecisionResult,
+  type RoleplayPlay,
   learningReportEndpoints,
   type LearningReportEnrollmentRow,
   type LearningStatus,
@@ -24,6 +29,7 @@ import {
   type CourseDetail,
   type CourseShare,
   type LearnerCourse,
+  type LearnerCourseDetail,
   type LearnerFacets,
   type LearningPath,
   type LearningPathSummary,
@@ -147,6 +153,21 @@ interface CourseRecord {
   draft: CourseDetail | null;
 }
 
+/** The tree as a learner reads it: the Kịch bản holds the answer key, so only `hasRoleplay` stays. */
+const forLearner = (detail: CourseDetail): LearnerCourseDetail => ({
+  ...detail,
+  chapters: detail.chapters.map((chapter) => ({
+    ...chapter,
+    lessons: chapter.lessons.map((lesson) => ({
+      ...lesson,
+      blocks: lesson.blocks.map((block) => ({
+        ...block,
+        block: { ...block.block, roleplay: null },
+      })),
+    })),
+  })),
+});
+
 /**
  * The backend's learning services in memory: training catalogue, course authoring with whole-tree
  * draft saves (new row ids on every save, `rowVersion` checks), the learner's catalogue,
@@ -236,6 +257,17 @@ export class LearningBackend {
     this.directory.managedTeams(request),
   );
 
+  /** The solved decisions of each enrolment and Kịch bản, by `enrolmentId:key`. */
+  private readonly roleplaySolved = new Map<string, Set<string>>();
+  /** The very first answer of each person to each decision of a course's Kịch bản. */
+  private readonly roleplayFirsts: {
+    readonly courseId: number;
+    readonly key: string;
+    readonly userId: string;
+    readonly decisionId: string;
+    readonly optionId: string;
+    readonly right: boolean;
+  }[] = [];
   private study = new LearnerStudy(this.enrollments, (request) =>
     this.directory.callerId(request),
   );
@@ -372,6 +404,7 @@ export class LearningBackend {
       [courseEndpoints.copyCourse, (r) => this.copyCourse(r)],
       [courseEndpoints.shares, (r) => this.listShares(r)],
       [courseEndpoints.share, (r) => this.share(r)],
+      [courseEndpoints.roleplayResults, (r) => this.roleplayResults(r)],
       ...this.library.entries(),
       [learnerEndpoints.catalog, (r) => this.learnerList(r, false)],
       [learnerEndpoints.myCourses, (r) => this.learnerList(r, true)],
@@ -527,6 +560,8 @@ export class LearningBackend {
       [pathAdminEndpoints.withdraw, (r) => ok(this.teamPaths.withdraw(r))],
       [learnerEndpoints.enroll, (r) => this.enroll(r)],
       [learnerEndpoints.enrollment, (r) => this.enrollmentDetail(r)],
+      [roleplayEndpoints.play, (r) => this.roleplayPlay(r)],
+      [roleplayEndpoints.answer, (r) => this.roleplayAnswer(r)],
       [learnerEndpoints.openSession, (r) => this.study.openSession(r)],
       [learnerEndpoints.saveProgress, (r) => this.study.saveProgress(r)],
       [assignmentEndpoints.courseAssignments, (r) => this.courseAssignments(r)],
@@ -994,6 +1029,8 @@ export class LearningBackend {
           videoChapters: b.block.videoChapters,
           transcript: b.block.transcript,
           allowSeeking: b.block.allowSeeking,
+          flow: b.block.flow ?? undefined,
+          roleplay: b.block.roleplay ?? undefined,
         })),
       })),
     }));
@@ -1063,6 +1100,9 @@ export class LearningBackend {
                     videoChapters: block.videoChapters ?? [],
                     transcript: block.transcript ?? [],
                     allowSeeking: block.allowSeeking ?? false,
+                    flow: block.flow ?? null,
+                    hasRoleplay: !!block.roleplay,
+                    roleplay: block.roleplay ?? null,
                     ...stamp,
                   },
                   assets: block.assets.flatMap((use, ai) => {
@@ -1482,8 +1522,8 @@ export class LearningBackend {
     if (!record?.published) return refuse('learningNotFound');
     const enrolled = this.enrollments.of(userId, courseId);
     const card = this.learnerCard(record, enrolled);
-    const content: CourseDetail = enrolled
-      ? enrolled.content
+    const content: LearnerCourseDetail = enrolled
+      ? forLearner(enrolled.content)
       : {
           ...record.published,
           chapters: record.published.chapters.map((chapter) => ({
@@ -1872,10 +1912,115 @@ export class LearningBackend {
     if (enrolled.enrollment.userId !== userId) return refuse('accessDenied');
     return ok({
       enrollment: enrolled.enrollment,
-      content: enrolled.content,
+      content: forLearner(enrolled.content),
       lessons: enrolled.lessons,
       blocks: enrolled.blocks,
     });
+  }
+
+  // ---- Nhập vai ----
+
+  /** The Kịch bản of a block in one of the caller's enrolments, with what they solved so far. */
+  private roleplayOf(request: FakeRequest) {
+    const userId = this.directory.callerId(request);
+    const blockId = num(request.params['blockId']);
+    for (const enrolled of this.enrollments.all()) {
+      if (enrolled.enrollment.userId !== userId) continue;
+      const detail = enrolled.content.chapters
+        .flatMap((c) => c.lessons)
+        .flatMap((l) => l.blocks)
+        .find((b) => b.block.id === blockId);
+      const roleplay = detail?.block.roleplay;
+      if (!detail || !roleplay) continue;
+      const key = `${enrolled.enrollment.id}:${roleplay.key}`;
+      const solved = this.roleplaySolved.get(key) ?? new Set<string>();
+      this.roleplaySolved.set(key, solved);
+      return { roleplay, solved, enrolled, detail };
+    }
+    return undefined;
+  }
+
+  private roleplayPlay(request: FakeRequest): FakeReply {
+    const found = this.roleplayOf(request);
+    if (!found) return refuse('learningNotFound');
+    const { role, context, decisions } = found.roleplay;
+    const play: RoleplayPlay = {
+      role: role ?? '',
+      context,
+      decisions: decisions.map((decision) => ({
+        ...decision,
+        options: decision.options.map(({ id, label, target }) => ({
+          id,
+          label,
+          target,
+        })),
+      })),
+    };
+    return ok(play);
+  }
+
+  private roleplayAnswer(request: FakeRequest): FakeReply {
+    const found = this.roleplayOf(request);
+    const body = RoleplayAnswerBodySchema.parse(request.body);
+    const decisions = found?.roleplay.decisions ?? [];
+    const option = decisions
+      .find((d) => d.id === body.decisionId)
+      ?.options.find((o) => o.id === body.optionId);
+    if (!found || !option) return refuse('learningNotFound');
+    const { courseId, userId } = found.enrolled.enrollment;
+    const { key } = found.roleplay;
+    const answered = this.roleplayFirsts.some(
+      (a) =>
+        a.courseId === courseId &&
+        a.key === key &&
+        a.userId === userId &&
+        a.decisionId === body.decisionId,
+    );
+    if (!answered)
+      this.roleplayFirsts.push({
+        ...body,
+        courseId,
+        key,
+        userId,
+        right: option.right,
+      });
+    if (option.right) found.solved.add(body.decisionId);
+    const finished = decisions.every((d) => found.solved.has(d.id));
+    if (finished) this.study.finishRoleplay(found.enrolled, found.detail);
+    const answer: RoleplayAnswer = {
+      right: option.right,
+      consequence: option.consequence,
+      why: option.why,
+      finished,
+    };
+    return ok(answer);
+  }
+
+  private roleplayResults(request: FakeRequest): FakeReply {
+    const courseId = this.record(request).course.id;
+    const firsts = this.roleplayFirsts.filter(
+      (a) => a.courseId === courseId && a.key === request.params['key'],
+    );
+    const decisions = [...new Set(firsts.map((a) => a.decisionId))].map(
+      (decisionId): RoleplayDecisionResult => {
+        const answers = firsts.filter((a) => a.decisionId === decisionId);
+        const wrong = answers.filter((a) => !a.right).map((a) => a.optionId);
+        const people = (optionId: string) =>
+          wrong.filter((id) => id === optionId).length;
+        const [common] = [...wrong].sort((a, b) => people(b) - people(a));
+        return {
+          decisionId,
+          answered: answers.length,
+          rightFirstPercent: Math.round(
+            (100 * (answers.length - wrong.length)) / answers.length,
+          ),
+          commonWrong: common
+            ? { optionId: common, people: people(common) }
+            : null,
+        };
+      },
+    );
+    return ok({ decisions });
   }
 
   // ---- assignments and groups ---------------------------------------------------------------

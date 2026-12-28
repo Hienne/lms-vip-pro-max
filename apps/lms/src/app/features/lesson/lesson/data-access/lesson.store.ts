@@ -976,6 +976,22 @@ export class LessonStore {
     this.completionData.lessonCompleted();
   }
 
+  /**
+   * The learner solved the last decision of a Nhập vai block. When that completes the block, the
+   * server has already moved the lesson and the course on, so the enrolment is read again. A replay
+   * of a finished run changes nothing.
+   */
+  roleplayFinished(): void {
+    const active = this.activeBlock$();
+    if (
+      active?.detail.block.completionMode !== 'roleplay' ||
+      active.status === 'completed'
+    )
+      return;
+    this.detailData.reload();
+    this.completionData.lessonCompleted();
+  }
+
   retryLoad(): void {
     this.courseData.reload();
     this.detailData.reload();

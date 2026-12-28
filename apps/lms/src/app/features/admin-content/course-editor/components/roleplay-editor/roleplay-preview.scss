@@ -1,0 +1,20 @@
+@use 'ui';
+
+.roleplay-preview {
+  @include ui.stack(4);
+
+  // The switch is as wide as its two labels.
+  ui-segmented {
+    align-self: start;
+  }
+
+  &__hint {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__problems {
+    margin: 0;
+    padding-inline-start: ui.space(4);
+  }
+}

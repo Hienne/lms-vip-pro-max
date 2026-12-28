@@ -1,0 +1,22 @@
+<div class="flow-block">
+  @if (block().hasRoleplay) {
+  <ui-segmented
+    label="Chế độ"
+    [options]="modes"
+    [value]="store.mode$()"
+    (valueChange)="store.switchTo($event)"
+  />
+  } @if (store.mode$() === 'watch') {
+  <app-flow-player [flow]="flow()" [startAt]="store.reviewStep$()" />
+  } @else if (store.play$(); as play) {
+  <app-flow-roleplay
+    [flow]="flow()"
+    [play]="play"
+    (review)="store.reviewStep($event)"
+  />
+  } @else if (store.playError$(); as error) {
+  <ui-error-state [message]="error.message" (retry)="store.retryPlay()" />
+  } @else {
+  <div uiSkeleton variant="block" class="flow-block__loading"></div>
+  }
+</div>

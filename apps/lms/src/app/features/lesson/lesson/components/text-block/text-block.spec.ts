@@ -18,6 +18,7 @@ const block = (over: Partial<LessonBlock>): LessonBlock => ({
   videoChapters: [],
   transcript: [],
   allowSeeking: false,
+  hasRoleplay: false,
   rowVersion: 0,
   ...over,
 });

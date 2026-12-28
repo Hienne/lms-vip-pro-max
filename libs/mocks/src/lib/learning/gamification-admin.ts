@@ -23,6 +23,7 @@ const seedVersion: ConfigVersion = {
   firstTryThresholdPercent: 90,
   communityXp: 10,
   communityDailyCap: 30,
+  roleplayXp: 0,
   levels: [
     { level: 1, name: 'Giao dịch viên tập sự', minXp: 0 },
     { level: 2, name: 'Giao dịch viên', minXp: 200 },
@@ -216,6 +217,7 @@ export class GamificationAdmin {
       firstTryThresholdPercent: command.firstTryThresholdPercent,
       communityXp: command.communityXp,
       communityDailyCap: command.communityDailyCap,
+      roleplayXp: command.roleplayXp,
       levels: command.levels.map((level, index) => ({
         level: index + 1,
         name: level.name,
