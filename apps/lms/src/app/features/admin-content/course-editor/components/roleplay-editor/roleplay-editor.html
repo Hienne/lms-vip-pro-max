@@ -4,6 +4,15 @@
     slot="action"
     uiButton
     type="button"
+    size="sm"
+    (click)="store.setPreviewing(true)"
+  >
+    <ui-icon name="play" size="sm" />Xem thử
+  </button>
+  <button
+    slot="action"
+    uiButton
+    type="button"
     variant="danger-ghost"
     size="sm"
     (click)="store.drop()"
@@ -313,3 +322,15 @@
   </div>
   }
 </ui-section-card>
+
+<ng-template
+  [uiDrawer]="store.previewing$()"
+  uiDrawerTitle="Xem thử Nhập vai"
+  uiDrawerVariant="dialog"
+  uiDrawerSize="full"
+  (uiDrawerDismiss)="store.setPreviewing(false)"
+>
+  @if (store.roleplay$(); as roleplay) {
+  <app-roleplay-preview [flow]="flow()" [roleplay]="roleplay" />
+  }
+</ng-template>

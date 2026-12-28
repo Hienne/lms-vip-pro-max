@@ -10,6 +10,7 @@ import { ROLEPLAY_LIMITS, type FlowModel, type Roleplay } from '@lms/contracts';
 import {
   Alert,
   Button,
+  DrawerOutlet,
   Field,
   Icon,
   IconButton,
@@ -20,6 +21,7 @@ import {
   Textarea,
 } from '@lms/ui';
 import { RoleplayEditorStore } from './data-access/roleplay-editor.store';
+import { RoleplayPreview } from './roleplay-preview';
 
 /**
  * The "Nhập vai" part of a Mô phỏng luồng block in the lesson form: turn it on, pick the Vai, write
@@ -31,10 +33,12 @@ import { RoleplayEditorStore } from './data-access/roleplay-editor.store';
   imports: [
     Alert,
     Button,
+    DrawerOutlet,
     Field,
     Icon,
     IconButton,
     Input,
+    RoleplayPreview,
     SectionCard,
     Select,
     Switch,

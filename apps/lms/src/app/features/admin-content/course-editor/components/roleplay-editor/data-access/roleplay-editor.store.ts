@@ -47,6 +47,7 @@ export class RoleplayEditorStore {
     flow: signal<FlowModel>(emptyFlow()),
     roleplay: signal<Roleplay | null>(null),
     openId: signal<string | null>(null),
+    previewing: signal(false),
   };
 
   private readonly dialog = inject(Dialog);
@@ -54,6 +55,7 @@ export class RoleplayEditorStore {
 
   readonly roleplay$ = this.state.roleplay.asReadonly();
   readonly openId$ = this.state.openId.asReadonly();
+  readonly previewing$ = this.state.previewing.asReadonly();
   readonly objects$ = computed(() => this.state.flow().objects);
   readonly hasSteps$ = computed(() => this.state.flow().steps.length > 0);
 
@@ -120,6 +122,10 @@ export class RoleplayEditorStore {
 
   setOpenId(id: string | null): void {
     this.state.openId.set(id);
+  }
+
+  setPreviewing(on: boolean): void {
+    this.state.previewing.set(on);
   }
 
   // ---- commands ----
