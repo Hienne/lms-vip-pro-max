@@ -23,7 +23,15 @@
   "
 >
   <div slot="actions" class="course-editor__head-state">
-    @if (canDraftWithAssistant()) {
+    @if (editing?.course?.publishedRevisionId) {
+    <a
+      uiButton
+      variant="secondary"
+      size="sm"
+      [routerLink]="['/admin/courses', editing?.course?.id, 'follow-up']"
+      >Theo dõi</a
+    >
+    } @if (canDraftWithAssistant()) {
     <!-- The picker opens in the button's own click, so the browser allows it. -->
     <input
       #sourcePicker

@@ -562,6 +562,30 @@ describe('Assignments', () => {
     expect(screen.text(screen.drawer()!)).not.toContain('Email nhắc học');
   });
 
+  it('warns that a new schedule replaces the due dates given to single people', async () => {
+    const row = await assignedRow();
+    await screen.click(screen.button('Sửa hạn', row));
+    expect(screen.text(screen.drawer()!)).not.toContain('hạn riêng');
+    await screen.click(screen.button('Hủy', screen.drawer()!));
+
+    const backend = TestBed.inject(MockBackend);
+    screen.calls.mockImplementation((endpoint, request) => {
+      const reply = MockBackend.prototype.handle.call(
+        backend,
+        endpoint,
+        request,
+      );
+      if (endpoint !== assignmentEndpoints.getAssignment) return reply;
+      const json = JSON.parse(JSON.stringify(reply));
+      json.body.data.recipients[0].effectiveDueAt = '2028-01-01T10:00:00Z';
+      return json;
+    });
+    await screen.click(screen.button('Sửa hạn', row));
+    expect(screen.text(screen.drawer()!)).toContain(
+      '1 người đang có hạn riêng.',
+    );
+  });
+
   it('changes the schedule with the assignment version', async () => {
     const row = await assignedRow();
     await screen.click(screen.button('Sửa hạn', row));

@@ -1,0 +1,81 @@
+<ui-section-card title="Câu hỏi sai nhiều">
+  <div class="wrong-questions">
+    @if (store.loadError$(); as error) {
+    <ui-error-state
+      title="Không tải được câu hỏi sai nhiều"
+      [message]="error.message"
+      (retry)="store.retry()"
+    />
+    } @else if (store.result$(); as result) {
+    <p class="wrong-questions__note">
+      Tính trên mọi lượt thi của khóa, chỉ gồm câu có từ {{ result.minAnswers }}
+      lượt trả lời. Câu bỏ trống tính là sai.
+    </p>
+    @if (result.quizzes.length > 1) {
+    <select
+      #quiz
+      uiSelect
+      class="wrong-questions__quiz"
+      aria-label="Bài kiểm tra"
+      (change)="store.filterQuiz(quiz.value)"
+    >
+      <option value="" [selected]="!store.quizId$()">Mọi bài kiểm tra</option>
+      @for (option of result.quizzes; track option.id) {
+      <option [value]="option.id" [selected]="option.id === store.quizId$()">
+        {{ option.name }}
+      </option>
+      }
+    </select>
+    }
+    <ui-data-table
+      caption="Câu hỏi sai nhiều"
+      [columns]="columns"
+      [rows]="store.rows$()"
+      [total]="store.rows$().length"
+      [pageSize]="store.rows$().length || 1"
+      [pageSizeOptions]="[]"
+    >
+      <ui-empty
+        slot="empty"
+        variant="inline"
+        title="Chưa đủ lượt trả lời để thống kê."
+        [description]="'Mỗi câu cần ít nhất ' + result.minAnswers + ' lượt.'"
+      />
+      <ng-template uiDataTableCell="wrongPercent" [of]="store.rows$()" let-row
+        >{{ row.wrongPercent | fmtPct }}</ng-template
+      >
+      <ng-template uiDataTableCell="actions" [of]="store.rows$()" let-row>
+        @if (row.bankLink) {
+        <a
+          uiButton
+          size="sm"
+          routerLink="/admin/questions"
+          [queryParams]="row.bankLink"
+          [attr.aria-label]="'Mở trong ngân hàng: ' + row.contentPreview"
+          >Mở câu hỏi</a
+        >
+        } @else if (!row.inBank) {
+        <span class="wrong-questions__note">Đã xóa khỏi ngân hàng</span>
+        } @else { — }
+      </ng-template>
+    </ui-data-table>
+    @if (store.hasMore$()) {
+    <button
+      uiButton
+      class="wrong-questions__more"
+      [disabled]="store.isLoading$()"
+      (click)="store.showMore()"
+    >
+      Xem thêm
+    </button>
+    } } @else {
+    <div
+      uiSkeleton
+      variant="block"
+      class="wrong-questions__placeholder"
+      role="status"
+      aria-label="Đang tải câu hỏi sai nhiều"
+    ></div>
+    }
+  </div>
+</ui-section-card>

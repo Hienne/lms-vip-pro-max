@@ -36,6 +36,12 @@ const REMIND_DAYS = 3;
           {{ row.title }} · hạn mới áp dụng ngay cho học viên còn hiệu lực.
         </p>
       }
+      @if (store.personalDueCount$(); as people) {
+        <ui-alert tone="warning">
+          {{ people }} người đang có hạn riêng. Lưu lượt giao sẽ thay hạn riêng
+          đó bằng hạn chung.
+        </ui-alert>
+      }
       <div class="schedule-form__pair">
         <ui-field label="Ngày bắt đầu" required>
           <ui-date-input [formField]="scheduleForm.startDate" />

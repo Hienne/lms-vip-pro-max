@@ -60,10 +60,11 @@ export const feedbackEndpoints = {
     query: InstructorFeedbackQuerySchema,
     response: PageSchema(InstructorFeedbackViewSchema),
   }),
-  /** How many of those wait for an answer; 0 for anyone who manages no course. */
+  /** How many of those wait for an answer, in one course or in all; 0 for anyone who manages no course. */
   instructorFeedbackSummary: defineEndpoint({
     method: 'get',
     path: '/api/v1/instructor/feedback/summary',
+    query: InstructorFeedbackQuerySchema.pick({ courseId: true }),
     response: InstructorFeedbackSummarySchema,
   }),
   /**

@@ -1,6 +1,9 @@
 <section class="inbox" aria-labelledby="inbox-title">
   <div class="inbox__head">
-    <h2 id="inbox-title" class="inbox__title">Câu hỏi của học viên</h2>
+    <h2 id="inbox-title" class="inbox__title">
+      {{ store.isOneCourse$() ? 'Câu hỏi chờ trả lời' : 'Câu hỏi của học viên'
+      }}
+    </h2>
     <ui-segmented
       label="Lọc câu hỏi"
       [options]="filters"
@@ -26,7 +29,13 @@
   } @else if (store.items$().length === 0) {
   <ui-empty
     variant="inline"
-    [title]="store.filter$() === 'new' ? 'Không có câu hỏi nào chờ trả lời.' : 'Chưa có câu hỏi nào.'"
+    [title]="
+      store.filter$() !== 'new'
+        ? 'Chưa có câu hỏi nào.'
+        : store.isOneCourse$()
+          ? 'Không có câu hỏi nào đang chờ.'
+          : 'Không có câu hỏi nào chờ trả lời.'
+    "
   />
   } @else {
   <ul uiList>

@@ -13,7 +13,7 @@ import {
   Skeleton,
   type SegmentedOption,
 } from '@lms/ui';
-import { InstructorInbox } from './instructor-inbox/instructor-inbox';
+import { InstructorInbox } from '../../../shared/learning/instructor-inbox/instructor-inbox';
 import { ReminderItem } from '../../../shared/learning/reminder-item/reminder-item';
 import { NotificationsStore } from './data-access/notifications.store';
 
