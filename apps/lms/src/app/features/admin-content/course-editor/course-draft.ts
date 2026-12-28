@@ -17,6 +17,7 @@ import type {
   TranscriptLine,
   VideoChapter,
   FlowModel,
+  Roleplay,
 } from '@lms/contracts';
 import type { IconName } from '@lms/ui';
 
@@ -62,6 +63,8 @@ export interface BlockValue {
   readonly allowSeeking: boolean;
   /** The Mô phỏng luồng of a `flow` block; `null` for every other type. */
   readonly flow: FlowModel | null;
+  /** The Kịch bản of a `flow` block with Nhập vai; `null` when it is watch-only. */
+  readonly roleplay: Roleplay | null;
 }
 
 export interface LessonValue {
@@ -180,6 +183,7 @@ export function newBlock(blockType: BlockType): BlockValue {
     transcript: [],
     allowSeeking: false,
     flow: blockType === 'flow' ? { version: 1, objects: [], steps: [] } : null,
+    roleplay: null,
   };
 }
 
@@ -232,6 +236,7 @@ function toBlockValue({ block, assets, steps }: BlockDetail): BlockValue {
       block.blockType === 'flow'
         ? structuredClone(block.flow ?? { version: 1, objects: [], steps: [] })
         : null,
+    roleplay: block.roleplay ? structuredClone(block.roleplay) : null,
   };
 }
 
@@ -339,6 +344,9 @@ function toBlockInput(block: BlockValue): BlockInput {
       : {}),
     ...(block.blockType === 'flow' && block.flow
       ? { flow: structuredClone(block.flow) }
+      : {}),
+    ...(block.blockType === 'flow' && block.roleplay
+      ? { roleplay: structuredClone(block.roleplay) }
       : {}),
   };
 }

@@ -29,7 +29,7 @@ export const FlowKindSchema = z.enum([
 ]);
 export type FlowKind = z.infer<typeof FlowKindSchema>;
 
-const FlowIdSchema = z.string().regex(/^[a-z0-9_-]{1,20}$/);
+export const FlowIdSchema = z.string().regex(/^[a-z0-9_-]{1,20}$/);
 const CellSchema = z
   .number()
   .int()

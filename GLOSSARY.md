@@ -43,6 +43,31 @@ from one Đối tượng to another. A line between two Đối tượng exists o
 uses it; it is never a thing of its own.
 _Avoid_: liên kết, link, edge, bước (also used for Quy trình steps and for the steps of the course editor)
 
+**Nhập vai**:
+The mode of a Mô phỏng luồng in which the learner handles the flow: it runs by itself, stops at each
+Quyết định của Vai and asks what to do next. The other mode is **Xem luồng**, which only plays the flow back.
+Offered only when the author has written a Kịch bản.
+_Avoid_: đóng vai, chế độ chơi, game
+
+**Vai**:
+The one Đối tượng of the flow the learner plays in Nhập vai.
+_Avoid_: vai trò (a set of permissions of an account), nhân vật
+
+**Kịch bản**:
+Everything the author writes for Nhập vai on one Mô phỏng luồng: the Vai, the context and the Quyết định của
+Vai. It holds the answer key, so a learner never receives it. At most one per block.
+_Avoid_: script, tình huống (one part of it)
+
+**Quyết định của Vai**:
+One point of a Kịch bản, tied to a Bước chuyển, where the flow stops and the learner picks an action. One
+action is right; each has a consequence and an explanation.
+_Avoid_: câu hỏi, quyết định alone (also a kind of Đối tượng)
+
+**Tình huống**:
+Something that goes wrong at a Bước chuyển, such as an external system that does not answer. The Vai handles
+it through the Quyết định của Vai it belongs to, then the step runs as planned.
+_Avoid_: lỗi, sự cố, nhánh
+
 ## Soạn cùng trợ lý
 
 The way an author builds a new course with the assistant from one source document: the assistant reads

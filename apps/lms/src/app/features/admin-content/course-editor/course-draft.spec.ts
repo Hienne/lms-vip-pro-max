@@ -1,11 +1,12 @@
 import { CreateCourseCommandSchema } from '@lms/contracts';
-import { courseDetailFixtures, NAPAS_FLOW } from '@lms/mocks';
+import { courseDetailFixtures, NAPAS_FLOW, NAPAS_ROLEPLAY } from '@lms/mocks';
 import {
   draftChecks,
   emptyDraftValue,
   lessonProblem,
   mergeLive,
   newBlock,
+  newChapter,
   newLesson,
   toCreateCourseCommand,
   toDraftValue,
@@ -251,10 +252,26 @@ describe('course draft', () => {
     const flow = blocks.find((b) => b.blockType === 'flow')!;
 
     expect(flow.flow).toEqual(NAPAS_FLOW);
+    expect(flow.roleplay).toEqual(NAPAS_ROLEPLAY);
     expect(flow.steps).toEqual([]);
     expect(blocks.find((b) => b.blockType === 'process')).not.toHaveProperty(
       'flow',
     );
+  });
+
+  it('sends no Kịch bản for a watch-only flow block', () => {
+    const block = { ...newBlock('flow'), flow: NAPAS_FLOW };
+    expect(block.roleplay).toBeNull();
+    const [saved] = toSaveDraftCommand(
+      {
+        ...toDraftValue(eod),
+        chapters: [
+          { ...newChapter(1), lessons: [{ ...newLesson(1), blocks: [block] }] },
+        ],
+      },
+      0,
+    ).chapters[0].lessons[0].blocks;
+    expect(saved).not.toHaveProperty('roleplay');
   });
 
   it('starts a new flow block empty and flags it until it has a step', () => {

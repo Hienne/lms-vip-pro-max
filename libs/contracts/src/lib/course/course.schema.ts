@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FlowModelSchema } from './flow-model.schema';
+import { RoleplaySchema } from './roleplay.schema';
 import { BackendDateTimeSchema } from '../http/datetime';
 import { PageQuerySchema } from '../http/page';
 import { RatingSummarySchema } from '../feedback/feedback.schema';
@@ -237,11 +238,19 @@ export const LessonBlockSchema = z.object({
   allowSeeking: z.boolean().default(false),
   /** The Mô phỏng luồng of a `flow` block; `null` (or absent from an older backend) for every other type. */
   flow: FlowModelSchema.nullish(),
+  /** The `flow` block offers Nhập vai; an older backend omits it, which reads as no. */
+  hasRoleplay: z.boolean().default(false),
   rowVersion: z.number().int(),
   createTime: BackendDateTimeSchema.nullish(),
   updateTime: BackendDateTimeSchema.nullish(),
 });
 export type LessonBlock = z.infer<typeof LessonBlockSchema>;
+
+/** A block as its author reads it: with the Kịch bản, which holds the answer key. */
+export const AuthoredLessonBlockSchema = LessonBlockSchema.extend({
+  roleplay: RoleplaySchema.nullish(),
+});
+export type AuthoredLessonBlock = z.infer<typeof AuthoredLessonBlockSchema>;
 
 /** Where an asset is used in a block. */
 export const BlockAssetSchema = z.object({
@@ -298,36 +307,52 @@ export const AssetDetailSchema = z.object({
 });
 export type AssetDetail = z.infer<typeof AssetDetailSchema>;
 
-export const BlockDetailSchema = z.object({
-  block: LessonBlockSchema,
-  assets: z.array(AssetDetailSchema),
-  steps: z.array(ProcessStepSchema),
-});
+const blockDetail = <B extends typeof LessonBlockSchema>(block: B) =>
+  z.object({
+    block,
+    assets: z.array(AssetDetailSchema),
+    steps: z.array(ProcessStepSchema),
+  });
+
+const lessonDetail = <B extends typeof LessonBlockSchema>(block: B) =>
+  z.object({
+    lesson: CourseLessonSchema,
+    blocks: z.array(blockDetail(block)),
+  });
+
+const chapterDetail = <B extends typeof LessonBlockSchema>(block: B) =>
+  z.object({
+    chapter: CourseChapterSchema,
+    lessons: z.array(lessonDetail(block)),
+  });
+
+const courseDetail = <B extends typeof LessonBlockSchema>(block: B) =>
+  z.object({
+    course: CourseSchema,
+    revision: CourseRevisionSchema,
+    objectives: z.array(CourseObjectiveSchema),
+    chapters: z.array(chapterDetail(block)),
+    completionRule: CourseCompletionRuleSchema.nullish(),
+    /** The `FINAL_EXAM` quiz the revision must pass to complete; `null` when it has none. */
+    finalQuizId: z.number().int().nullable().default(null),
+  });
+
+export const BlockDetailSchema = blockDetail(AuthoredLessonBlockSchema);
 export type BlockDetail = z.infer<typeof BlockDetailSchema>;
 
-export const LessonDetailSchema = z.object({
-  lesson: CourseLessonSchema,
-  blocks: z.array(BlockDetailSchema),
-});
+export const LessonDetailSchema = lessonDetail(AuthoredLessonBlockSchema);
 export type LessonDetail = z.infer<typeof LessonDetailSchema>;
 
-export const ChapterDetailSchema = z.object({
-  chapter: CourseChapterSchema,
-  lessons: z.array(LessonDetailSchema),
-});
+export const ChapterDetailSchema = chapterDetail(AuthoredLessonBlockSchema);
 export type ChapterDetail = z.infer<typeof ChapterDetailSchema>;
 
-/** A course with one revision's whole content tree, in order. */
-export const CourseDetailSchema = z.object({
-  course: CourseSchema,
-  revision: CourseRevisionSchema,
-  objectives: z.array(CourseObjectiveSchema),
-  chapters: z.array(ChapterDetailSchema),
-  completionRule: CourseCompletionRuleSchema.nullish(),
-  /** The `FINAL_EXAM` quiz the revision must pass to complete; `null` when it has none. */
-  finalQuizId: z.number().int().nullable().default(null),
-});
+/** A course with one revision's whole content tree, in order, as its author reads it. */
+export const CourseDetailSchema = courseDetail(AuthoredLessonBlockSchema);
 export type CourseDetail = z.infer<typeof CourseDetailSchema>;
+
+/** The same tree for a learner: a block never carries its Kịch bản. */
+export const LearnerCourseDetailSchema = courseDetail(LessonBlockSchema);
+export type LearnerCourseDetail = z.infer<typeof LearnerCourseDetailSchema>;
 
 /** The backend's deadline state of a learner's card, apart from the learning status. */
 export const DeadlineStatusSchema = z.enum([
@@ -496,6 +521,8 @@ export const BlockInputSchema = z.object({
   allowSeeking: z.boolean().optional(),
   /** Required on a `flow` block and refused on any other type. */
   flow: FlowModelSchema.optional(),
+  /** Only a `flow` block may have one; left out, the block is watch-only. */
+  roleplay: RoleplaySchema.optional(),
 });
 export type BlockInput = z.infer<typeof BlockInputSchema>;
 

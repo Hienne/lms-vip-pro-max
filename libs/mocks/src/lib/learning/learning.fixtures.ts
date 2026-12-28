@@ -14,7 +14,7 @@ import type {
   TrainingProgram,
 } from '@lms/contracts';
 import { SEED_TIME } from '../backend/seed';
-import { NAPAS_FLOW } from './flow.fixtures';
+import { NAPAS_FLOW, NAPAS_ROLEPLAY } from './flow.fixtures';
 import {
   ARCHITECTURE_VIDEO,
   CHANGE_VIDEO,
@@ -614,6 +614,9 @@ function courseDetail(seed: SeedCourse, ids: () => number): CourseDetail {
                     transcript: [...(notes?.transcript ?? [])],
                     allowSeeking: false,
                     flow: type === 'flow' ? structuredClone(NAPAS_FLOW) : null,
+                    hasRoleplay: type === 'flow',
+                    roleplay:
+                      type === 'flow' ? structuredClone(NAPAS_ROLEPLAY) : null,
                     rowVersion: 0,
                     ...stamp,
                   },

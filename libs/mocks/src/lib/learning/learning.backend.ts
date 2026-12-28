@@ -24,6 +24,7 @@ import {
   type CourseDetail,
   type CourseShare,
   type LearnerCourse,
+  type LearnerCourseDetail,
   type LearnerFacets,
   type LearningPath,
   type LearningPathSummary,
@@ -146,6 +147,21 @@ interface CourseRecord {
   published: CourseDetail | null;
   draft: CourseDetail | null;
 }
+
+/** The tree as a learner reads it: the Kịch bản holds the answer key, so only `hasRoleplay` stays. */
+const forLearner = (detail: CourseDetail): LearnerCourseDetail => ({
+  ...detail,
+  chapters: detail.chapters.map((chapter) => ({
+    ...chapter,
+    lessons: chapter.lessons.map((lesson) => ({
+      ...lesson,
+      blocks: lesson.blocks.map((block) => ({
+        ...block,
+        block: { ...block.block, roleplay: null },
+      })),
+    })),
+  })),
+});
 
 /**
  * The backend's learning services in memory: training catalogue, course authoring with whole-tree
@@ -994,6 +1010,8 @@ export class LearningBackend {
           videoChapters: b.block.videoChapters,
           transcript: b.block.transcript,
           allowSeeking: b.block.allowSeeking,
+          flow: b.block.flow ?? undefined,
+          roleplay: b.block.roleplay ?? undefined,
         })),
       })),
     }));
@@ -1063,6 +1081,9 @@ export class LearningBackend {
                     videoChapters: block.videoChapters ?? [],
                     transcript: block.transcript ?? [],
                     allowSeeking: block.allowSeeking ?? false,
+                    flow: block.flow ?? null,
+                    hasRoleplay: !!block.roleplay,
+                    roleplay: block.roleplay ?? null,
                     ...stamp,
                   },
                   assets: block.assets.flatMap((use, ai) => {
@@ -1482,8 +1503,8 @@ export class LearningBackend {
     if (!record?.published) return refuse('learningNotFound');
     const enrolled = this.enrollments.of(userId, courseId);
     const card = this.learnerCard(record, enrolled);
-    const content: CourseDetail = enrolled
-      ? enrolled.content
+    const content: LearnerCourseDetail = enrolled
+      ? forLearner(enrolled.content)
       : {
           ...record.published,
           chapters: record.published.chapters.map((chapter) => ({
@@ -1872,7 +1893,7 @@ export class LearningBackend {
     if (enrolled.enrollment.userId !== userId) return refuse('accessDenied');
     return ok({
       enrollment: enrolled.enrollment,
-      content: enrolled.content,
+      content: forLearner(enrolled.content),
       lessons: enrolled.lessons,
       blocks: enrolled.blocks,
     });

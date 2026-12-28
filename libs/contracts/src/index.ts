@@ -46,6 +46,7 @@ export * from './lib/training-catalog/training-catalog.schema';
 export * from './lib/training-catalog/training-catalog.endpoints';
 export * from './lib/course/course.schema';
 export * from './lib/course/flow-model.schema';
+export * from './lib/course/roleplay.schema';
 export * from './lib/course/course-publish.schema';
 export * from './lib/course/course.endpoints';
 export * from './lib/assignment/assignment.schema';
