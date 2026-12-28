@@ -46,6 +46,8 @@ async function render(reducedMotion = true, answer = vi.fn(grade)) {
   const fixture = TestBed.createComponent(FlowRoleplay);
   fixture.componentRef.setInput('flow', NAPAS_FLOW);
   fixture.componentRef.setInput('play', PLAY);
+  const reviewed = vi.fn();
+  fixture.componentInstance.review.subscribe(reviewed);
   const el = fixture.nativeElement as HTMLElement;
   document.body.appendChild(el);
   const settle = async () => {
@@ -72,6 +74,11 @@ async function render(reducedMotion = true, answer = vi.fn(grade)) {
   return {
     el,
     answer,
+    reviewed,
+    review: () =>
+      [...el.querySelectorAll('.flow-roleplay__review button')].map((b) =>
+        text(b),
+      ),
     settle,
     refresh: async () => {
       fixture.componentRef.setInput('flow', structuredClone(NAPAS_FLOW));
@@ -133,9 +140,30 @@ describe('FlowRoleplay', () => {
     }
     await page.advance();
     expect(page.text()).toContain('Đúng ngay lần đầu: 2/3 quyết định.');
+    // Only the decision that was wrong at first is offered for review.
+    const step = NAPAS_ROLEPLAY.decisions[0].step;
+    const index = NAPAS_FLOW.steps.findIndex((s) => s.id === step);
+    expect(page.review()).toEqual([
+      `Bước ${index + 1}: ${NAPAS_FLOW.steps[index].title}`,
+    ]);
+    await page.press(NAPAS_FLOW.steps[index].title);
+    expect(page.reviewed).toHaveBeenCalledExactlyOnceWith(index);
 
     await page.press('Chơi lại');
     expect(page.log()).toHaveLength(1);
+  });
+
+  it('has nothing to review when every first action was right', async () => {
+    const page = await render();
+    await page.press('Bắt đầu');
+    for (const index of [0, 1, 2]) {
+      await page.advance();
+      await page.solve(index);
+    }
+    await page.advance();
+    expect(page.text()).toContain('Đúng ngay lần đầu: 3/3 quyết định.');
+    expect(page.text()).toContain('Không có bước nào cần xem lại.');
+    expect(page.review()).toEqual([]);
   });
 
   it('keeps a log of the steps, the Tình huống and the choices', async () => {

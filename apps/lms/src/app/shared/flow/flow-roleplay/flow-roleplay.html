@@ -181,6 +181,31 @@
         Đúng ngay lần đầu: {{ store.rightFirst$() }}/{{ store.total$() }} quyết
         định.
       </p>
+      @if (store.review$().length) {
+      <p class="flow-roleplay__note" [id]="uid + '-review'">
+        Nên xem lại các bước này trong “Xem luồng”:
+      </p>
+      <ul
+        class="flow-roleplay__review"
+        [attr.aria-labelledby]="uid + '-review'"
+      >
+        @for (item of store.review$(); track item.index) {
+        <li>
+          <button
+            uiButton
+            type="button"
+            variant="ghost"
+            class="flow-roleplay__review-item"
+            (click)="review.emit(item.index)"
+          >
+            {{ item.label }}
+          </button>
+        </li>
+        }
+      </ul>
+      } @else {
+      <p class="flow-roleplay__text">Không có bước nào cần xem lại.</p>
+      }
       <div>
         <button
           uiButton

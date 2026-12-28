@@ -30,6 +30,7 @@
     @for (row of store.rows$(); track row.step.id; let i = $index) {
     <li>
       <button
+        #item
         uiButton
         [variant]="store.index$() === i ? 'secondary' : 'ghost'"
         class="flow-player__step"
@@ -52,7 +53,7 @@
   </p>
   <ol class="flow-player__fallback">
     @for (row of store.rows$(); track row.step.id) {
-    <li class="flow-player__fallback-step">
+    <li #item tabindex="-1" class="flow-player__fallback-step">
       <strong class="flow-player__title">{{ row.step.title }}</strong>
       <span class="flow-player__step-route">{{ row.fullRoute }}</span>
       @if (row.step.description) {

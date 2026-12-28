@@ -29,6 +29,7 @@ export class FlowBlockStore implements RoleplayGrader {
   private readonly state: {
     readonly place: WritableSignal<Place | undefined>;
     readonly mode: WritableSignal<FlowBlockMode>;
+    readonly reviewAt: WritableSignal<number | null>;
   } = {
     place: signal<Place | undefined>(undefined, {
       equal: (a, b) => a?.blockId === b?.blockId && a?.lessonId === b?.lessonId,
@@ -38,6 +39,8 @@ export class FlowBlockStore implements RoleplayGrader {
       source: () => this.state.place(),
       computation: () => 'watch',
     }),
+    /** The step "Xem luồng" opens on after a run; the switch itself never asks for one. */
+    reviewAt: signal(null),
   };
 
   private readonly playData = serverData(
@@ -49,6 +52,7 @@ export class FlowBlockStore implements RoleplayGrader {
   );
 
   readonly mode$ = this.state.mode.asReadonly();
+  readonly reviewStep$ = this.state.reviewAt.asReadonly();
   readonly play$ = this.playData.value;
   readonly playError$ = this.playData.error;
 
@@ -60,7 +64,24 @@ export class FlowBlockStore implements RoleplayGrader {
     this.state.mode.set(mode);
   }
 
+  setReviewAt(step: number | null): void {
+    this.state.reviewAt.set(step);
+  }
+
+  /** The switch above the block; leaving Nhập vai ends the run. */
+  switchTo(mode: FlowBlockMode): void {
+    this.setReviewAt(null);
+    this.setMode(mode);
+  }
+
+  /** From the end of a run to one of its steps in "Xem luồng". */
+  reviewStep(step: number): void {
+    this.setReviewAt(step);
+    this.setMode('watch');
+  }
+
   load(block: Pick<LessonBlock, 'id' | 'lessonId'>): void {
+    if (block.id !== this.state.place()?.blockId) this.setReviewAt(null);
     this.setPlace({ lessonId: block.lessonId, blockId: block.id });
   }
 

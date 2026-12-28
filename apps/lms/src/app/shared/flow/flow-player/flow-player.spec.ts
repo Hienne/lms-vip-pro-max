@@ -85,4 +85,20 @@ describe('FlowPlayer', () => {
     );
     expect(text(items[6])).toContain('NAPAS phản hồi thành công');
   });
+
+  it.each([true, false])(
+    'opens on a given step, paused, with focus on it (3D: %s)',
+    async (webgl) => {
+      const fixture = await render(webgl);
+      const el: HTMLElement = fixture.nativeElement;
+      document.body.appendChild(el);
+      fixture.componentRef.setInput('startAt', 3);
+      await fixture.whenStable();
+      const focused = document.activeElement!;
+      expect(focused.closest('li')).toBe(el.querySelectorAll('ol li')[3]);
+      if (webgl) expect(focused.getAttribute('aria-current')).toBe('step');
+      expect(el.querySelector('[aria-label="Tạm dừng"]')).toBeNull();
+      el.remove();
+    },
+  );
 });

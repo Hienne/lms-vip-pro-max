@@ -1,10 +1,13 @@
 import {
+  afterRenderEffect,
   Component,
   effect,
+  ElementRef,
   inject,
   input,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import type { FlowModel } from '@lms/contracts';
 import { Button, Card, Icon } from '@lms/ui';
@@ -26,15 +29,29 @@ import { FlowPlayerStore } from './data-access/flow-player.store';
 })
 export class FlowPlayer {
   readonly flow = input.required<FlowModel>();
+  /** Opens on this step, with focus on it; `null` starts as usual. */
+  readonly startAt = input<number | null>(null);
 
   protected readonly store = inject(FlowPlayerStore);
   private readonly canvas = viewChild(FlowCanvas);
+  private readonly items = viewChildren<string, ElementRef<HTMLElement>>(
+    'item',
+    { read: ElementRef },
+  );
 
   constructor() {
     // The document is an input; the store owns playback over it.
     effect(() => {
       const flow = this.flow();
       untracked(() => this.store.setFlow(flow));
+    });
+    afterRenderEffect(() => {
+      const at = this.startAt();
+      if (at === null) return;
+      untracked(() => {
+        this.store.seek(at);
+        this.items()[at]?.nativeElement.focus();
+      });
     });
   }
 

@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { roleplayEndpoints, type LessonBlock } from '@lms/contracts';
 import { NAPAS_FLOW } from '@lms/mocks';
@@ -9,10 +10,18 @@ import {
   FLOW_WEBGL,
 } from '../../../../../shared/flow/flow-support';
 import { FlowPlayer } from '../../../../../shared/flow/flow-player/flow-player';
+import { FlowRoleplay } from '../../../../../shared/flow/flow-roleplay/flow-roleplay';
 import { FlowBlock } from './flow-block';
 
 @Component({ selector: 'app-flow-player', template: 'cảnh xem lại' })
-class FakePlayer {}
+class FakePlayer {
+  readonly flow = input<unknown>();
+  readonly startAt = input<number | null>(null);
+  static last: FakePlayer;
+  constructor() {
+    FakePlayer.last = this;
+  }
+}
 
 const PLAY = { role: 'core', context: 'Khách chuyển 50 triệu.', decisions: [] };
 
@@ -38,6 +47,11 @@ async function render(hasRoleplay: boolean, call = vi.fn(() => of(PLAY))) {
   return {
     el,
     call,
+    review: async (step: number) => {
+      const play = fixture.debugElement.query(By.directive(FlowRoleplay));
+      (play.componentInstance as FlowRoleplay).review.emit(step);
+      await fixture.whenStable();
+    },
     choose: async (label: string) => {
       [...el.querySelectorAll<HTMLElement>('[role="option"]')]
         .find((o) => o.textContent?.includes(label))!
@@ -71,6 +85,20 @@ describe('FlowBlock', () => {
     // The next block of the lesson opens on "Xem luồng" again.
     await show(10);
     expect(el.textContent).toContain('cảnh xem lại');
+  });
+
+  it('opens a step to review in "Xem luồng", and plays again from there', async () => {
+    const { el, choose, review } = await render(true);
+    expect(FakePlayer.last.startAt()).toBeNull();
+    await choose('Nhập vai');
+    await review(3);
+    expect(el.textContent).toContain('cảnh xem lại');
+    expect(FakePlayer.last.startAt()).toBe(3);
+    await choose('Nhập vai');
+    expect(el.textContent).toContain('Vai của bạn: Core Banking');
+    // Going back by the switch is an ordinary watch, not another review.
+    await choose('Xem luồng');
+    expect(FakePlayer.last.startAt()).toBeNull();
   });
 
   it('offers to load again when the questions cannot be read', async () => {

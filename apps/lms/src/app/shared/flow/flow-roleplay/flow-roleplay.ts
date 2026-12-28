@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  output,
   untracked,
 } from '@angular/core';
 import type { FlowModel, RoleplayPlay } from '@lms/contracts';
@@ -43,6 +44,8 @@ let nextId = 0;
 export class FlowRoleplay {
   readonly flow = input.required<FlowModel>();
   readonly play = input.required<RoleplayPlay>();
+  /** A step to look at again in "Xem luồng": its place in the flow. */
+  readonly review = output<number>();
 
   protected readonly store = inject(FlowRoleplayStore);
   protected readonly logMark = LOG_MARK;

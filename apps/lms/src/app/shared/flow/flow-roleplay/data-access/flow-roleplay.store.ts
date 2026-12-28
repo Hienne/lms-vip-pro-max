@@ -203,6 +203,17 @@ export class FlowRoleplayStore {
   readonly rightFirst$ = computed(
     () => Object.values(this.state.firstRight()).filter(Boolean).length,
   );
+  /** The steps whose first action was wrong in this run, in the order of the flow. */
+  readonly review$ = computed(() =>
+    this.state.flow().steps.flatMap((step, index) => {
+      const decision = this.state
+        .play()
+        .decisions.find((d) => d.step === step.id);
+      return decision && this.state.firstRight()[decision.id] === false
+        ? [{ index, label: `Bước ${index + 1}: ${step.title}` }]
+        : [];
+    }),
+  );
   /** Changes whenever the panel shows something new to read; focus follows it. */
   readonly scene$ = computed(
     () =>

@@ -4,12 +4,16 @@
     label="Chế độ"
     [options]="modes"
     [value]="store.mode$()"
-    (valueChange)="store.setMode($event)"
+    (valueChange)="store.switchTo($event)"
   />
   } @if (store.mode$() === 'watch') {
-  <app-flow-player [flow]="flow()" />
+  <app-flow-player [flow]="flow()" [startAt]="store.reviewStep$()" />
   } @else if (store.play$(); as play) {
-  <app-flow-roleplay [flow]="flow()" [play]="play" />
+  <app-flow-roleplay
+    [flow]="flow()"
+    [play]="play"
+    (review)="store.reviewStep($event)"
+  />
   } @else if (store.playError$(); as error) {
   <ui-error-state [message]="error.message" (retry)="store.retryPlay()" />
   } @else {
