@@ -13,7 +13,7 @@ import {
   INBOX_PAGE_SIZE,
   InstructorInboxStore,
   type InboxFilter,
-} from '../data-access/instructor-inbox.store';
+} from './data-access/instructor-inbox.store';
 import { InstructorFeedbackItem } from './instructor-feedback-item';
 
 /** "Câu hỏi của học viên": what learners asked or reported on the courses the caller manages. */

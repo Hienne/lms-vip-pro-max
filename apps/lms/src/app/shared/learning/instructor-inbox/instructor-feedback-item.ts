@@ -21,7 +21,7 @@ import {
   type BadgeTone,
 } from '@lms/ui';
 import { z } from 'zod';
-import { anchorText } from '../../../../shared/learning/anchor';
+import { anchorText } from '../anchor';
 
 const ReplyFormSchema = z.object({
   reply: z

@@ -48,6 +48,7 @@ export interface CourseRow {
 
 /** What the row menu can do; publishing happens in the editor, where the draft is. */
 export type CourseAction =
+  | 'follow-up'
   | 'copy'
   | 'share'
   | 'pause'
@@ -239,7 +240,20 @@ export class CoursesStore {
     // Somebody invited writes the content; the server refuses them everything below.
     if (row.card.invited) return [];
     const lifecycle = row.card.lifecycleStatus?.toLowerCase();
+    // The card is the latest version, so a published course being edited again reads `draft`; people
+    // assigned to it prove it was published.
+    const hasLearnt = row.status !== 'draft' || !!row.card.assignedCount;
     return [
+      ...(hasLearnt
+        ? [
+            {
+              kind: 'item' as const,
+              value: 'follow-up' as const,
+              label: 'Theo dõi',
+              icon: 'chart-column' as const,
+            },
+          ]
+        : []),
       { kind: 'item', value: 'copy', label: 'Sao chép khóa học', icon: 'copy' },
       {
         kind: 'item',
@@ -353,6 +367,13 @@ export class CoursesStore {
 
   act(row: CourseRow, action: CourseAction): void {
     switch (action) {
+      case 'follow-up':
+        void this.router.navigate([
+          '/admin/courses',
+          row.card.courseId,
+          'follow-up',
+        ]);
+        return;
       case 'copy':
         this.copyMutation.reset();
         this.setCopying(row);

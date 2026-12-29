@@ -99,6 +99,7 @@ describe('route table', () => {
         'admin/courses/new',
         'admin/courses/ai-drafts/:jobId',
         'admin/courses/:id/edit',
+        'admin/courses/:id/follow-up',
         'admin/lessons',
         'admin/questions',
         'admin/competencies',

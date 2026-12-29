@@ -1392,6 +1392,16 @@ export const MIGRATION_ENTRIES = [
     },
   },
   {
+    id: 'route-admin-courses-id-follow-up',
+    kind: 'route',
+    mockupSource: null,
+    target: 'admin/courses/:id/follow-up',
+    checklist: [],
+    status: 'todo',
+    notes:
+      'Không có trong mockup: theo dõi học viên của một khóa cho người quản lý khóa; nhắc học, gia hạn, bài học hay dừng, câu hỏi sai nhiều và câu hỏi chờ trả lời.',
+  },
+  {
     id: 'route-admin-questions',
     notes:
       '2026-11-01: chuyển sang /api/v1/questions theo QuestionController; ID số, enum viết hoa, detail riêng, expectedVersion ở query và bulk nguyên tử. Đã thử FE bằng mock DTO Java; chưa kiểm thử server thật.',

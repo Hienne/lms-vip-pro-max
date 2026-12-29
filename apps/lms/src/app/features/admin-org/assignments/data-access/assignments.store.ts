@@ -368,6 +368,15 @@ export class AssignmentsStore {
     },
   );
 
+  /** Read while the schedule form is open: whose due date is not the assignment's own. */
+  private readonly rescheduleData = serverData(
+    (assignmentId: number) =>
+      this.client.call(assignmentEndpoints.getAssignment, {
+        params: { assignmentId },
+      }),
+    { params: () => this.state.reschedulingId() ?? undefined },
+  );
+
   // The people in the caller's scope: the names of recipients and members. One page is enough.
   private readonly peopleData = serverData(() =>
     this.client.call(identityEndpoints.listUsers, {
@@ -554,6 +563,17 @@ export class AssignmentsStore {
     })),
   );
   /** The row whose schedule is being changed. */
+  /** People given their own due date (Theo dõi khóa học); a new schedule overwrites it. */
+  readonly personalDueCount$ = computed(() => {
+    const detail = this.rescheduleData.value();
+    const shared = Date.parse(detail?.assignment.dueAt ?? '');
+    return (detail?.recipients ?? []).filter(
+      (r) =>
+        r.status === 'active' &&
+        Date.parse(r.effectiveDueAt ?? '') !== shared &&
+        !(!r.effectiveDueAt && Number.isNaN(shared)),
+    ).length;
+  });
   readonly rescheduling$ = computed(() =>
     this.rows$().find((r) => r.assignment.id === this.state.reschedulingId()),
   );

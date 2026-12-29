@@ -23,7 +23,15 @@
   "
 >
   <div slot="actions" class="course-editor__head-state">
-    @if (store.course$()) {
+    @if (editing?.course?.publishedRevisionId && store.manages$()) {
+    <a
+      uiButton
+      variant="secondary"
+      size="sm"
+      [routerLink]="['/admin/courses', editing?.course?.id, 'follow-up']"
+      >Theo dõi</a
+    >
+    } @if (store.course$()) {
     <button
       type="button"
       uiButton

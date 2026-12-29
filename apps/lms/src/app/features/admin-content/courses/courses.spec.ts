@@ -84,6 +84,14 @@ describe('Courses', () => {
     expect(screen.drawer()).toBeNull();
     expect(rows()).toHaveLength(8);
   });
+  it('opens the follow-up page of a published course from its menu', async () => {
+    await screen.open('/admin/courses');
+    await screen.click(screen.button('Thêm thao tác cho Phân hệ Tiền gửi'));
+    await screen.click(menuItem('Theo dõi'));
+    await vi.waitFor(() =>
+      expect(screen.url()).toBe('/admin/courses/5/follow-up'),
+    );
+  });
   it('opens the shares drawer for a row from the menu and clears it on close', async () => {
     await screen.open('/admin/courses');
     const menu = (title: string) =>

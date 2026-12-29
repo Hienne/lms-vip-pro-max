@@ -1,0 +1,30 @@
+@use 'ui';
+
+.lesson-stops {
+  @include ui.stack(4);
+  min-width: 0;
+
+  &__controls {
+    @include ui.row(4);
+  }
+
+  &__revision {
+    width: auto;
+    max-width: 100%;
+  }
+
+  &__all {
+    @include ui.row(2);
+    @include ui.text(sm);
+    flex-wrap: nowrap;
+  }
+
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__placeholder {
+    min-height: 12rem;
+  }
+}

@@ -1,0 +1,25 @@
+@use 'ui';
+
+.wrong-questions {
+  @include ui.stack(4);
+  min-width: 0;
+
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__quiz {
+    width: auto;
+    max-width: 100%;
+    align-self: flex-start;
+  }
+
+  &__more {
+    align-self: center;
+  }
+
+  &__placeholder {
+    min-height: 12rem;
+  }
+}

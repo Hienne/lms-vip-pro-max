@@ -19,6 +19,8 @@ describe('CourseEditor with a Người cùng soạn', () => {
         screen.el.querySelectorAll<HTMLElement>('.stepper__step'),
       ).find((s) => s.textContent?.includes(label)),
     );
+  const followUpLink = () =>
+    screen.el.querySelector('a[href="/admin/courses/1/follow-up"]');
   const openPanel = () => screen.click(screen.button('Người cùng soạn'));
 
   /** `url` opened by `quantri`, the signed-in person of the screen, as somebody invited to `courseId`. */
@@ -70,6 +72,17 @@ describe('CourseEditor with a Người cùng soạn', () => {
     ).toBe(true);
   });
 
+  it('offers "Theo dõi" to the person who manages the course', async () => {
+    await screen.open('/admin/courses/1/edit');
+    expect(followUpLink()).not.toBeNull();
+  });
+
+  it('does not offer "Theo dõi" to somebody invited', async () => {
+    await openAsInvited();
+    expect(screen.button('Mở bản nháp để sửa')).toBeDefined();
+    expect(followUpLink()).toBeNull();
+  });
+
   it('leaves publishing, assigning and sharing to the managing person', async () => {
     await openAsInvited('6');
     await step('Đối tượng & xuất bản');
@@ -86,7 +99,10 @@ describe('CourseEditor with a Người cùng soạn', () => {
     await screen.click(screen.button('Rời khóa học', screen.drawer()!));
     await screen.click(screen.button('Rời khóa học', screen.alertDialog()!));
 
-    await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'));
+    // Loads the list's own chunk, which takes over a second on a busy machine.
+    await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'), {
+      timeout: 5000,
+    });
   });
 
   it('is told in the course list, without the actions of who manages it', async () => {

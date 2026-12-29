@@ -90,6 +90,8 @@ export const InstructorFeedbackSummarySchema = z.object({
 
 export const InstructorFeedbackQuerySchema = z.object({
   status: FeedbackStatusSchema.optional(),
+  /** Only this course; one the caller does not manage gives an empty page. */
+  courseId: z.number().int().positive().optional(),
   page: z.number().int().nonnegative().optional(),
   size: z.number().int().min(1).max(100).optional(),
 });

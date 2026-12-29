@@ -222,10 +222,12 @@ export class ShellStore {
         : undefined;
     },
     stream: () =>
-      this.client.call(feedbackEndpoints.instructorFeedbackSummary).pipe(
-        map((summary) => summary.newCount),
-        catchError(() => of(0)),
-      ),
+      this.client
+        .call(feedbackEndpoints.instructorFeedbackSummary, { query: {} })
+        .pipe(
+          map((summary) => summary.newCount),
+          catchError(() => of(0)),
+        ),
   });
 
   private readonly questionCount = linkedSignal<number | undefined, number>({

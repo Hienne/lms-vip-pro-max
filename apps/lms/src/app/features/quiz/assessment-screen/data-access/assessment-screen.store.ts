@@ -62,7 +62,8 @@ export class AssessmentScreenStore {
     editorOpen: signal(false),
     importOpen: signal(false),
     questionFilters: signal({
-      q: '',
+      /** `?q=` comes from the follow-up page's link to one question's code. */
+      q: this.route.snapshot?.queryParamMap?.get('q')?.slice(0, 100) ?? '',
       questionType: '',
       difficulty: '',
       competencyId: '',
