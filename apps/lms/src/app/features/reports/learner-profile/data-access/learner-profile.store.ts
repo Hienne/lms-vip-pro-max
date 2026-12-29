@@ -8,6 +8,7 @@ import {
 import { map } from 'rxjs';
 import { serverData } from '../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
+import { ProfileAttemptsStore } from './profile-attempts.store';
 import { ProfileCoursesStore } from './profile-courses.store';
 import { profileOrigin } from './profile-origin';
 
@@ -27,6 +28,7 @@ export class LearnerProfileStore {
   private readonly client = inject(EndpointClient);
   private readonly route = inject(ActivatedRoute);
   private readonly courses = inject(ProfileCoursesStore);
+  private readonly attempts = inject(ProfileAttemptsStore);
 
   private readonly userId = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('userId') ?? '')),
@@ -48,6 +50,7 @@ export class LearnerProfileStore {
   private readonly errors = computed(() => [
     this.error$(),
     this.courses.error$(),
+    this.attempts.error$(),
   ]);
   readonly isForbidden$ = computed(() =>
     this.errors().some((error) => error?.kind === 'forbidden'),

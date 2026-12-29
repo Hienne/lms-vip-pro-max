@@ -11,8 +11,10 @@ import {
   Stat,
   StatStrip,
 } from '@lms/ui';
+import { ProfileAttemptList } from './components/attempt-list/attempt-list';
 import { ProfileCourseList } from './components/course-list/course-list';
 import { LearnerProfileStore } from './data-access/learner-profile.store';
+import { ProfileAttemptsStore } from './data-access/profile-attempts.store';
 import {
   ProfileCoursesStore,
   type CourseFilter,
@@ -28,13 +30,14 @@ import {
     FmtNumPipe,
     Icon,
     PageHeader,
+    ProfileAttemptList,
     ProfileCourseList,
     RouterLink,
     Skeleton,
     Stat,
     StatStrip,
   ],
-  providers: [ProfileCoursesStore, LearnerProfileStore],
+  providers: [ProfileCoursesStore, ProfileAttemptsStore, LearnerProfileStore],
   templateUrl: './learner-profile.html',
   styleUrl: './learner-profile.scss',
 })

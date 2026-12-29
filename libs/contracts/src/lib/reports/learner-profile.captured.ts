@@ -2,6 +2,7 @@
  * Answers captured on 2026-12-29 from a local backend with the demo data and a few test people,
  * signed in as `quantri.ban` (admin of org 1) and, for `withoutUnit`, as `quantri` (global admin).
  * `courses` is `GET .../LP0001/courses?size=1`: a person who enrolled while in another Nhóm.
+ * `attempts` is `GET .../LP0001/attempts`: running, passed, voided after grading, failed.
  * `notFound` is the whole envelope for a code that does not exist; someone out of scope gets the same.
  */
 export const capturedLearnerProfile = {
@@ -58,6 +59,66 @@ export const capturedLearnerProfile = {
     size: 1,
     totalElements: 4,
     totalPages: 4,
+  },
+  attempts: {
+    items: [
+      {
+        attemptId: 8,
+        quizTitle: 'Luyện tập khóa chưa xuất bản',
+        courseTitle: 'An toàn thông tin - bản nháp',
+        attemptNo: 1,
+        status: 'IN_PROGRESS',
+        startedAt: '2026-12-29T07:36:04.636875Z',
+        submittedAt: null,
+        correctCount: null,
+        totalQuestions: 20,
+        scorePercent: null,
+        passed: null,
+      },
+      {
+        attemptId: 7,
+        quizTitle: 'Kiểm tra cuối khóa Tổng quan',
+        courseTitle: 'Tổng quan hệ thống Core Banking',
+        attemptNo: 3,
+        status: 'AUTO_SUBMITTED',
+        startedAt: '2026-12-22T07:36:04.636875Z',
+        submittedAt: '2026-12-22T07:56:04.636875Z',
+        correctCount: 16,
+        totalQuestions: 20,
+        scorePercent: 80,
+        passed: true,
+      },
+      {
+        attemptId: 6,
+        quizTitle: 'Kiểm tra cuối khóa Tổng quan',
+        courseTitle: 'Tổng quan hệ thống Core Banking',
+        attemptNo: 2,
+        status: 'VOIDED',
+        startedAt: '2026-12-21T07:36:04.636875Z',
+        submittedAt: '2026-12-21T07:56:04.636875Z',
+        correctCount: null,
+        totalQuestions: 20,
+        scorePercent: null,
+        passed: null,
+      },
+      {
+        attemptId: 5,
+        quizTitle: 'Kiểm tra cuối khóa Tổng quan',
+        courseTitle: 'Tổng quan hệ thống Core Banking',
+        attemptNo: 1,
+        status: 'SUBMITTED',
+        startedAt: '2026-12-20T07:36:04.636875Z',
+        submittedAt: '2026-12-20T07:56:04.636875Z',
+        correctCount: 10,
+        totalQuestions: 20,
+        scorePercent: 50,
+        passed: false,
+      },
+    ],
+    page: 0,
+    size: 20,
+    totalElements: 4,
+    totalPages: 1,
   },
   notFound: {
     responseId: 'b262df22-349f-4aff-acda-3a230240e1ba',

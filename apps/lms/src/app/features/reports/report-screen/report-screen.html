@@ -496,7 +496,11 @@
   >
     @if (store.dimension$() === 'results') {
     <ng-template uiDataTableCell="userName" [of]="store.rows$()" let-r
-      ><strong>{{r['userName']}}</strong
+      ><a
+        uiTablePrimary
+        [routerLink]="['/reports/learners', r['userId']]"
+        [state]="store.profileLinkState$()"
+        >{{r['userName']}}</a
       ><span class="report-screen__cell-note"
         >{{r['userId']}} · {{r['teamName']}}</span
       ></ng-template

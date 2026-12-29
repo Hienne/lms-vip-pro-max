@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BackendDateTimeSchema } from '../http/datetime';
+import { AttemptStatusSchema } from '../assessment/assessment-sql.schema';
 import { PageQuerySchema } from '../http/page';
 import { AccountStatusSchema } from '../identity/identity.schema';
 import { LearningStatusSchema } from '../learner/learner.schema';
@@ -54,3 +55,19 @@ export const LearnerProfileCourseSchema = z.object({
   enrolledTeamName: z.string().nullable(),
 });
 export type LearnerProfileCourse = z.infer<typeof LearnerProfileCourseSchema>;
+
+/** One exam attempt. A running or voided one has a state only: its result fields are null. */
+export const LearnerProfileAttemptSchema = z.object({
+  attemptId: z.number().int(),
+  quizTitle: z.string(),
+  courseTitle: z.string().nullable(),
+  attemptNo: z.number().int(),
+  status: AttemptStatusSchema,
+  startedAt: BackendDateTimeSchema,
+  submittedAt: BackendDateTimeSchema.nullable(),
+  correctCount: z.number().int().nullable(),
+  totalQuestions: z.number().int(),
+  scorePercent: z.number().nullable(),
+  passed: z.boolean().nullable(),
+});
+export type LearnerProfileAttempt = z.infer<typeof LearnerProfileAttemptSchema>;

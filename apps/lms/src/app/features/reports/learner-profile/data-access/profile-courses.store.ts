@@ -1,10 +1,4 @@
-import {
-  computed,
-  inject,
-  Injectable,
-  linkedSignal,
-  signal,
-} from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, type Params } from '@angular/router';
 import {
@@ -13,13 +7,13 @@ import {
   LearningStatusSchema,
   type LearnerProfileCourse,
   type LearnerProfileCoursesQuery,
-  type Page,
 } from '@lms/contracts';
 import { PAGE_SIZE_OPTIONS, type DataTableSort } from '@lms/ui';
 import { map } from 'rxjs';
 import { z } from 'zod';
 import { serverData } from '../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
+import { lastPage } from './last-page';
 import { profileOrigin } from './profile-origin';
 
 const FilterSchema = z.enum([
@@ -78,22 +72,6 @@ export class ProfileCoursesStore {
     sort: signal(this.initial.sort),
     page: signal(this.initial.page),
     pageSize: signal(this.initial.size),
-    /** The last page the server sent for this person: the table stays while the next one loads. */
-    shown: linkedSignal<
-      { userId: string; next: Page<LearnerProfileCourse> | undefined },
-      { userId: string; page: Page<LearnerProfileCourse> | undefined }
-    >({
-      source: () => ({
-        userId: this.userId(),
-        next: this.coursesData.value(),
-      }),
-      computation: ({ userId, next }, previous) => ({
-        userId,
-        page:
-          next ??
-          (previous?.value.userId === userId ? previous.value.page : undefined),
-      }),
-    }),
   };
 
   private readonly query = computed((): LearnerProfileCoursesQuery => {
@@ -121,6 +99,10 @@ export class ProfileCoursesStore {
     { params: () => ({ userId: this.userId(), query: this.query() }) },
   );
 
+  private readonly shown = lastPage<LearnerProfileCourse>(this.userId, () =>
+    this.coursesData.value(),
+  );
+
   readonly filter$ = this.state.filter.asReadonly();
   readonly page$ = this.state.page.asReadonly();
   readonly pageSize$ = this.state.pageSize.asReadonly();
@@ -129,14 +111,14 @@ export class ProfileCoursesStore {
     return { key, dir: dir === 'asc' ? 'asc' : 'desc' };
   });
   readonly rows$ = computed((): readonly ProfileCourseRow[] =>
-    (this.state.shown().page?.items ?? []).map((course) => ({
+    (this.shown()?.items ?? []).map((course) => ({
       ...course,
       id: course.courseId,
     })),
   );
-  readonly total$ = computed(() => this.state.shown().page?.totalElements ?? 0);
+  readonly total$ = computed(() => this.shown()?.totalElements ?? 0);
   readonly isLoading$ = computed(
-    () => this.coursesData.isLoading() && !this.state.shown().page,
+    () => this.coursesData.isLoading() && !this.shown(),
   );
   readonly error$ = this.coursesData.error;
 

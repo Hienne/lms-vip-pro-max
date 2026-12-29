@@ -15,6 +15,7 @@ describe('learnerProfileEndpoints', () => {
     ).toEqual([
       ['overview', 'get', base, undefined],
       ['courses', 'get', `${base}/courses`, undefined],
+      ['attempts', 'get', `${base}/attempts`, undefined],
     ]);
   });
 
@@ -22,6 +23,7 @@ describe('learnerProfileEndpoints', () => {
     ['overview', e.overview, captured.overview],
     ['overview of someone without a unit', e.overview, captured.withoutUnit],
     ['courses', e.courses, captured.courses],
+    ['attempts', e.attempts, captured.attempts],
   ] as const)('parses the captured %s without losing a field', (_, e, data) => {
     expect(e.response.parse(data)).toEqual(data);
   });

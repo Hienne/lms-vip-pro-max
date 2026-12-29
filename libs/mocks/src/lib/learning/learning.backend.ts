@@ -13,6 +13,7 @@ import {
   LearningStatusSchema,
   learningReportEndpoints,
   type AccountStatus,
+  type LearnerProfileAttempt,
   type LearnerProfileCourse,
   type LearningReportEnrollmentRow,
   type LearningStatus,
@@ -453,6 +454,7 @@ export class LearningBackend {
       [learningReportEndpoints.exportEnrollments, (r) => this.exportReport(r)],
       [learnerProfileEndpoints.overview, (r) => this.learnerProfile(r)],
       [learnerProfileEndpoints.courses, (r) => this.learnerProfileCourses(r)],
+      [learnerProfileEndpoints.attempts, (r) => this.learnerProfileAttempts(r)],
       [
         learnerEndpoints.reminders,
         (r) => ok(this.reminders.due(this.directory.callerId(r))),
@@ -1797,6 +1799,30 @@ export class LearningBackend {
         request.query,
       ),
     );
+  }
+
+  /** The one attempt the exam reports of this mock know. */
+  private learnerProfileAttempts(request: FakeRequest): FakeReply {
+    const { userId } = this.overseen(request);
+    const attempts: LearnerProfileAttempt[] =
+      userId === '000004'
+        ? [
+            {
+              attemptId: 1,
+              quizTitle: 'Luyện tập Core Banking',
+              courseTitle: 'Tổng quan hệ thống Core Banking',
+              attemptNo: 1,
+              status: 'SUBMITTED',
+              startedAt: '2026-11-01T01:50:00Z',
+              submittedAt: '2026-11-01T02:00:00Z',
+              correctCount: 1,
+              totalQuestions: 2,
+              scorePercent: 50,
+              passed: false,
+            },
+          ]
+        : [];
+    return ok(paged(attempts, request.query));
   }
 
   private managementDashboard(request: FakeRequest): FakeReply {

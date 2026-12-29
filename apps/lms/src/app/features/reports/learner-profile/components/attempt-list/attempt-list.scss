@@ -1,0 +1,11 @@
+@use 'ui';
+
+.attempt-list {
+  &__placeholder {
+    min-height: ui.space(18);
+  }
+
+  &__state {
+    color: ui.color(text-muted);
+  }
+}

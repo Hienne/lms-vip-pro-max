@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../http/endpoint';
-import { PageSchema } from '../http/page';
+import { PageQuerySchema, PageSchema } from '../http/page';
 import {
+  LearnerProfileAttemptSchema,
   LearnerProfileCourseSchema,
   LearnerProfileCoursesQuerySchema,
   LearnerProfileSchema,
@@ -30,5 +31,13 @@ export const learnerProfileEndpoints = {
     params: personParams,
     query: LearnerProfileCoursesQuerySchema,
     response: PageSchema(LearnerProfileCourseSchema),
+  }),
+  /** Newest first; the server offers no other order. */
+  attempts: defineEndpoint({
+    method: 'get',
+    path: `${PROFILE}/attempts`,
+    params: personParams,
+    query: PageQuerySchema.omit({ sort: true }),
+    response: PageSchema(LearnerProfileAttemptSchema),
   }),
 } as const;

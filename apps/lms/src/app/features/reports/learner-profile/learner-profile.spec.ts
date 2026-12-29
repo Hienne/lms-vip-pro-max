@@ -227,9 +227,7 @@ describe('LearnerProfile', () => {
         from: report,
       });
       const late = Array.from(
-        el.querySelectorAll<HTMLElement>(
-          'ui-segmented [role=option]',
-        ),
+        el.querySelectorAll<HTMLElement>('ui-segmented [role=option]'),
       ).find((b) => text(b) === 'Quá hạn')!;
       late.click();
       await settle();
@@ -302,6 +300,97 @@ describe('LearnerProfile', () => {
       expect(text(el.querySelector('h1'))).toBe(
         'Không tìm thấy học viên trong phạm vi của bạn.',
       );
+    });
+  });
+
+  describe('Lịch sử thi', () => {
+    const section = () => text(el.querySelector('app-profile-attempt-list'));
+
+    it('gives a score to graded attempts and only a state to the others', async () => {
+      const attempt = (attemptId: number, status: string, over = {}) => ({
+        attemptId,
+        quizTitle: 'Kiểm tra cuối khóa',
+        courseTitle: 'Mở CIF khách hàng cá nhân',
+        attemptNo: 1,
+        status,
+        startedAt: '2026-12-22T07:36:04Z',
+        submittedAt: '2026-12-22T07:56:04Z',
+        correctCount: null,
+        totalQuestions: 20,
+        scorePercent: null,
+        passed: null,
+        ...over,
+      });
+      replies.set(e.attempts, {
+        status: 200,
+        body: envelopeOk({
+          items: [
+            attempt(4, 'IN_PROGRESS', { submittedAt: null }),
+            attempt(3, 'AUTO_SUBMITTED', {
+              correctCount: 16,
+              scorePercent: 80,
+              passed: true,
+            }),
+            attempt(2, 'VOIDED'),
+            attempt(1, 'SUBMITTED', {
+              correctCount: 10,
+              scorePercent: 50,
+              passed: false,
+            }),
+          ],
+          page: 0,
+          size: 20,
+          totalElements: 4,
+          totalPages: 1,
+        }),
+      });
+      await open();
+      const rows = Array.from(
+        el.querySelectorAll('app-profile-attempt-list tbody tr'),
+      ).map((row) => text(row));
+      expect(rows).toHaveLength(4);
+      expect(rows[0]).toMatch(/— ?— ?Đang làm$/);
+      expect(rows[1]).toMatch(/16\/20 ?80% ?Đạt$/);
+      expect(rows[2]).toMatch(/— ?— ?Đã hủy$/);
+      expect(rows[3]).toMatch(/10\/20 ?50% ?Chưa đạt$/);
+    });
+
+    it('says when there is none', async () => {
+      replies.set(e.attempts, {
+        status: 200,
+        body: envelopeOk({
+          items: [],
+          page: 0,
+          size: 20,
+          totalElements: 0,
+          totalPages: 0,
+        }),
+      });
+      await open();
+      expect(section()).toContain('Chưa có lần thi.');
+    });
+
+    it('keeps the other parts when only the attempts fail', async () => {
+      replies.set(e.attempts, {
+        status: 500,
+        body: envelopeError('CORE-INTERNAL_ERROR', 'Lỗi', 'Chưa tải được.'),
+      });
+      await open();
+      expect(section()).toContain('Không tải được lịch sử thi');
+      expect(text(el.querySelector('h1'))).toBe('Học viên tiền gửi Demo');
+      expect(
+        el.querySelectorAll('app-profile-course-list tbody tr').length,
+      ).toBeGreaterThan(0);
+    });
+
+    it('opens from a name in the exam results and goes back to their filters', async () => {
+      const report = '/reports/results?courseId=1&status=SUBMITTED';
+      await open(report);
+      await click(link('Học viên Demo'));
+      const router = TestBed.inject(Router);
+      expect(router.url).toBe(PAGE);
+      await click(link('Về báo cáo'));
+      expect(router.url).toBe(report);
     });
   });
 
