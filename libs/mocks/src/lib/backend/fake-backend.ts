@@ -320,6 +320,7 @@ export class FakeBackend {
           teamId: u.teamId,
           email: u.email,
         })),
+    account: (userId) => this.users.find((u) => u.userId === userId),
     managedTeams: (request) => this.managedTeams(request),
     quizStatus: (quizId) => this.authoring.quizStatus(quizId),
     publishLessonQuizzes: (request, courseId, ids) => {

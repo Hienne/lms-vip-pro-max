@@ -115,6 +115,7 @@ describe('route table', () => {
         'admin/system',
         'reports',
         'reports/gamification',
+        'reports/learners/:userId',
         'reports/:dim',
         'knowledge',
         'issues',

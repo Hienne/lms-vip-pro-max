@@ -1,0 +1,11 @@
+@use 'ui';
+
+:host {
+  @include ui.page(wide);
+}
+
+.learner-profile {
+  &__placeholder {
+    min-height: ui.space(18);
+  }
+}

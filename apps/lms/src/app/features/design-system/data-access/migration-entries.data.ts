@@ -1533,6 +1533,16 @@ export const MIGRATION_ENTRIES = [
     owner: 'Hienne',
   },
   {
+    id: 'route-reports-learners-userid',
+    notes:
+      'Không có trong mockup: hồ sơ học tập của một người cho người phụ trách, chỉ đọc. Mở từ tên học viên trong báo cáo; phạm vi do server chốt theo đơn vị và nhóm hiện tại.',
+    kind: 'route',
+    mockupSource: null,
+    target: 'reports/learners/:userId',
+    checklist: [],
+    status: 'todo',
+  },
+  {
     id: 'route-reports-dim',
     notes:
       '2026-11-01: map results/learners/competency/questions và CSV cùng bộ lọc; learners cần quizId. Các chiều báo cáo đào tạo chưa có API không được ánh xạ sang dữ liệu khác.',

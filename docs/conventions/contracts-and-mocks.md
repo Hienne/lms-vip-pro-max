@@ -588,6 +588,13 @@ is never written to the URL. The waiting questions reuse `app-instructor-inbox` 
 to `instructorFeedback`. Deploy the backend first; existing databases also need its
 `docs/sql/upgrade/2026-12-28-quiz-attempts-enrollment-index.sql`, or the page is slow with many exam attempts.
 
+Hồ sơ học tập (`learnerProfileEndpoints`, `/reports/learners/:userId`): everything one person studies, read-only, for whoever
+has a report grant that covers the person's **present** unit or Nhóm (ADR 0008). The figures can therefore differ from the
+reports, which follow the Nhóm at enrolment. No report grant answers 403; an unknown code and someone out of scope answer the
+same `LEARNING-NOT_FOUND`, and the page must not try to tell them apart. A link to the page passes the report's URL in the
+navigation state (`ProfileLinkState`), so the way back restores the filters and no name reaches the URL. Deploy the backend
+first.
+
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
 LEARNING_PROGRESS; flashcards -> QUIZ_TAKING; instructor/inbox/content-catalog/import
 -> COURSE_MANAGEMENT; admin overview -> USER_MANAGEMENT. Aliases do not add sidebar

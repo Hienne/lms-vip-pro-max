@@ -140,7 +140,12 @@
     (sortChange)="store.changeSort($event)"
   >
     <ng-template uiDataTableCell="fullName" [of]="report.learners$()" let-row
-      ><span uiTablePrimary>{{row.fullName}}</span></ng-template
+      ><a
+        uiTablePrimary
+        [routerLink]="['/reports/learners', row.userId]"
+        [state]="store.profileLinkState$()"
+        >{{row.fullName}}</a
+      ></ng-template
     >
     <ng-template uiDataTableCell="orgName" [of]="report.learners$()" let-row
       >{{row.orgName}}@if (row.teamName) {<span class="progress-report__sub"

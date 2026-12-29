@@ -469,6 +469,15 @@ export const SCREEN_TABLE = {
             ).then((m) => m.GamificationImpact),
         },
         {
+          path: 'reports/learners/:userId',
+          title: 'Hồ sơ học tập',
+          mockupPage: 'reportDetail',
+          load: () =>
+            import(
+              '../../features/reports/learner-profile/learner-profile'
+            ).then((m) => m.LearnerProfile),
+        },
+        {
           path: 'reports/:dim',
           title: 'Báo cáo',
           mockupPage: 'reportDetail',
