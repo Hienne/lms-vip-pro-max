@@ -58,8 +58,34 @@ export const CourseExamCommandSchema = z.object({
 });
 export type CourseExamCommand = z.infer<typeof CourseExamCommandSchema>;
 
+/**
+ * Saves one exam of a draft and links it: `lessonId` names the quiz lesson it belongs to, none is
+ * the final exam. `quizId` is a draft quiz to change; without it a new one is made.
+ * `replacedQuizId` is the quiz the page sees at that place: another one there is a conflict.
+ */
+export const DraftExamCommandSchema = z.object({
+  lessonId: z.number().int().positive().nullable(),
+  quizId: z.number().int().positive().nullable(),
+  expectedQuizVersion: z.number().int().nonnegative().nullable(),
+  replacedQuizId: z.number().int().positive().nullable(),
+  quiz: QuizRequestV1Schema,
+  pool: QuizPoolRequestV1Schema,
+});
+export type DraftExamCommand = z.infer<typeof DraftExamCommandSchema>;
+
 export const assessmentV1Endpoints = {
-  /** Atomically saves the draft, the exam pool and its lesson or final-exam link. */
+  /** One exam of a draft with its pool and its link; nothing else of the course is sent. */
+  saveDraftExam: defineEndpoint({
+    method: 'put',
+    path: '/api/v1/courses/{courseId}/revisions/{revisionId}/exam',
+    params: z.object({
+      courseId: z.number().int(),
+      revisionId: z.number().int(),
+    }),
+    body: DraftExamCommandSchema,
+    response: CourseDetailSchema,
+  }),
+  /** Creates a course together with its first exam, or saves a whole draft with one. */
   saveCourseExam: defineEndpoint({
     method: 'post',
     path: '/api/v1/course-exams',

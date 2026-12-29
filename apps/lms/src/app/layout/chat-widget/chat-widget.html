@@ -114,8 +114,6 @@
       (retried)="retry($event)"
       (confirmed)="confirm($event)"
       (cancelled)="cancel($event)"
-      (draftingConfirmed)="drafting.confirmFromChat($event)"
-      (draftingOpened)="drafting.openEditor($event)"
     />
     } @empty {
     <div class="chat__empty">
@@ -159,9 +157,7 @@
     <app-agent-composer
       [answering]="store.isAnswering$()"
       [offline]="store.isOffline$()"
-      [canAttach]="canAttach()"
       (ask)="store.ask($event)"
-      (askWithFile)="store.askWithFile($event.message, $event.file)"
       (stop)="store.stop()"
     />
   </div>

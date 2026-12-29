@@ -5,7 +5,7 @@ import {
   HttpEventType,
   HttpParams,
 } from '@angular/common/http';
-import { ErrorHandler, inject, Service } from '@angular/core';
+import { ErrorHandler, inject, InjectionToken, Service } from '@angular/core';
 import { type AnyEndpoint, type ResponseKind, toUrl } from '@lms/contracts';
 import { map, Observable } from 'rxjs';
 import type { z } from 'zod';
@@ -41,6 +41,12 @@ export interface SocketObserver<Response> {
   message(event: Response): void;
   closed(code: number): void;
 }
+
+/** Opens a socket of the browser; specs put the in-memory one of the mock API in its place. */
+export const OPEN_SOCKET = new InjectionToken<(url: URL) => WebSocket>(
+  'OPEN_SOCKET',
+  { providedIn: 'root', factory: () => (url) => new WebSocket(url) },
+);
 
 // Browsers may send 1000 or an application close code, but reject close(1002).
 export const SOCKET_INVALID_RESPONSE = 4002;
@@ -164,7 +170,7 @@ export class EndpointClient {
     const url = new URL(endpoint.path, location.origin);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('ticket', ticket);
-    const socket = new WebSocket(url);
+    const socket = this.openSocket(url);
     let invalidResponse = false;
     socket.onopen = () => observer.opened();
     socket.onmessage = ({ data }: MessageEvent<unknown>) => {
@@ -210,6 +216,7 @@ export class EndpointClient {
     };
   }
 
+  private readonly openSocket = inject(OPEN_SOCKET);
   private readonly http = inject(HttpClient);
   private readonly errorHandler = inject(ErrorHandler);
   private readonly config = inject(APP_CONFIG);

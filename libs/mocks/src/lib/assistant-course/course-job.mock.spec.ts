@@ -39,7 +39,7 @@ describe('CourseJobMock', () => {
       status: 'ERROR',
       messageCode: 'ASSISTANT-COURSE_JOBS_RETIRED',
       message:
-        'Tạo khóa học bằng AI theo cách cũ đã ngừng. Hãy dùng Soạn cùng trợ lý.',
+        'Tạo khóa học bằng AI theo cách cũ đã ngừng. Hãy dùng Trợ lý ngoài.',
       data: null,
     });
     const listed = mock.handle(courseJobEndpoints.list, request(), 'a');

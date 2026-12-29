@@ -13,6 +13,7 @@ import { setUpAdminScreen } from '../../../../../core/dev/mock-api/admin-screen.
 import { MockBackend } from '../../../../../core/dev/mock-api/mock-api.interceptor';
 import { Sha256Hasher } from '../../data-access/sha256-hasher';
 import { FakeHasher } from '../../data-access/fake-hasher.testing';
+import { pasteLessonHtml } from '../lesson-rich-text/paste-lesson.testing';
 import { dateInput } from '../../data-access/publish-targets';
 
 /** Step 4 of the editor: who the course is assigned to and shared with, as it is published. */
@@ -319,7 +320,7 @@ describe('CourseReview step 4: assignment rows and shares', () => {
       await screen.click(screen.button('Xong', document.body));
       await publish();
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 1,
+        expectedVersion: 0,
         shareOrgIds: [2],
       });
     });
@@ -352,7 +353,7 @@ describe('CourseReview step 4: assignment rows and shares', () => {
       await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
 
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 1,
+        expectedVersion: 0,
         assignments: [
           {
             startAt: new Date('2099-01-01T00:00:00').toISOString(),
@@ -473,8 +474,7 @@ describe('CourseReview step 4: assignment rows and shares', () => {
       const editor = drawer.querySelector<HTMLElement>(
         '[contenteditable="true"]',
       )!;
-      editor.textContent = 'Nội dung bài đầu tiên.';
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      pasteLessonHtml(editor, 'Nội dung bài đầu tiên.');
       await screen.click(screen.button('Lưu', drawer));
       await screen.click(
         Array.from(
@@ -495,7 +495,7 @@ describe('CourseReview step 4: assignment rows and shares', () => {
 
       expect(screen.callsTo(courseEndpoints.createCourse)).toBe(1);
       expect(screen.lastCall(courseEndpoints.publish)?.body).toMatchObject({
-        expectedVersion: 2,
+        expectedVersion: 3,
         assignments: [{ target: { targetType: 'org', orgId: 1 } }],
       });
       await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'));

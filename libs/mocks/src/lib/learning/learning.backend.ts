@@ -1,6 +1,7 @@
 import {
   assignmentEndpoints,
   courseEndpoints,
+  editingEndpoints,
   gamificationEndpoints,
   learnerEndpoints,
   RoleplayAnswerBodySchema,
@@ -47,13 +48,16 @@ import {
   type SaveCatalogItemCommand,
   type SaveTrainingFieldCommand,
   type SaveDraftCommand,
+  type SaveLessonCommand,
+  type SaveStructureCommand,
   PublishCourseCommandSchema,
   ShareCourseCommandSchema,
   type TrainingField,
   type TrainingProgram,
 } from '@lms/contracts';
 import type { FakeReply, FakeRequest } from '../backend/fake-backend';
-import { envelopeOk } from '../envelope';
+import { BACKEND_RESPONSES } from '../backend-responses';
+import { envelopeError, envelopeOk } from '../envelope';
 import { AssetLibrary } from './asset.backend';
 import { LearnerStudy } from './learner-session.backend';
 import { LearningRefused, ok, refuse, refuseField } from './learning-reply';
@@ -121,6 +125,8 @@ export interface LearningDirectory {
     courseId: number,
     ids: readonly number[],
   ): void;
+  /** Whether the person may write courses at all: an instructor or administrator. */
+  isAuthor(userId: string): boolean;
   /** Whether the caller is a system admin (an admin role with a GLOBAL grant). */
   isSystemAdmin(request: FakeRequest): boolean;
   /** Who the caller's report grants cover; refuses (403) a caller with no report grant. */
@@ -261,6 +267,9 @@ export class LearningBackend {
     this.directory.managedTeams(request),
   );
 
+  /** Who was invited to write each course, and when; an invited person does not manage it. */
+  private readonly collaborators = new Map<number, Map<string, string>>();
+
   /** The solved decisions of each enrolment and Kịch bản, by `enrolmentId:key`. */
   private readonly roleplaySolved = new Map<string, Set<string>>();
   /** The very first answer of each person to each decision of a course's Kịch bản. */
@@ -400,9 +409,27 @@ export class LearningBackend {
       [trainingCatalogEndpoints.deleteModule, (r) => this.deleteModule(r)],
       [courseEndpoints.instructorCourses, (r) => this.instructorCourses(r)],
       [courseEndpoints.createCourse, (r) => this.createCourse(r)],
-      [courseEndpoints.getCourse, (r) => this.getCourse(r)],
-      [courseEndpoints.openDraft, (r) => this.openDraft(r)],
+      [
+        courseEndpoints.getCourse,
+        (r) => this.withAuthoring(r, this.getCourse(r)),
+      ],
+      [
+        courseEndpoints.openDraft,
+        (r) => this.withAuthoring(r, this.openDraft(r)),
+      ],
       [courseEndpoints.saveDraft, (r) => this.saveDraft(r)],
+      [
+        courseEndpoints.saveLesson,
+        (r) => this.withAuthoring(r, this.saveLesson(r)),
+      ],
+      [
+        courseEndpoints.saveStructure,
+        (r) => this.withAuthoring(r, this.saveStructure(r)),
+      ],
+      [editingEndpoints.collaborators, (r) => this.listCollaborators(r)],
+      [editingEndpoints.collaboratorCandidates, (r) => this.candidates(r)],
+      [editingEndpoints.inviteCollaborator, (r) => this.invite(r)],
+      [editingEndpoints.removeCollaborator, (r) => this.removeCollaborator(r)],
       [courseEndpoints.publish, (r) => this.publish(r)],
       [courseEndpoints.changeState, (r) => this.changeState(r)],
       [courseEndpoints.copyCourse, (r) => this.copyCourse(r)],
@@ -881,7 +908,10 @@ export class LearningBackend {
   private instructorCourses(request: FakeRequest): FakeReply {
     const state = request.query['state'];
     const cards = this.courses
-      .map((record) => this.card(record, this.latest(record)))
+      .map((record) => ({
+        ...this.card(record, this.latest(record)),
+        invited: !this.manages(record, request),
+      }))
       .filter((card) => this.matches(card, request.query))
       .filter(
         (card) =>
@@ -1050,7 +1080,8 @@ export class LearningBackend {
     };
   }
 
-  private callerName(request: FakeRequest): string | null {
+  /** The full name of whoever calls. */
+  callerName(request: FakeRequest): string | null {
     const id = this.directory.callerId(request);
     return this.directory.nameOf('user', id) ?? null;
   }
@@ -1223,6 +1254,157 @@ export class LearningBackend {
     };
   }
 
+  /** The version of a draft, for the live channel; `undefined` once it is published or gone. */
+  draftVersion(revisionId: number): number | undefined {
+    return this.courses.find((c) => c.draft?.revision.id === revisionId)?.draft
+      ?.revision.rowVersion;
+  }
+
+  /** The draft a channel is asked for and who asks; refuses what the server refuses. */
+  draftToEdit(request: FakeRequest): {
+    revisionId: number;
+    name: string;
+    manages: boolean;
+  } {
+    const { record, draft } = this.draftOf(request);
+    return {
+      manages: this.manages(record, request),
+      revisionId: draft.revision.id,
+      name: this.callerName(request) ?? '',
+    };
+  }
+
+  /** The lesson and content of a stored text block of an open draft. */
+  textBlock(revisionId: number, blockId: number) {
+    return this.courses
+      .find((c) => c.draft?.revision.id === revisionId)
+      ?.draft?.chapters.flatMap((c) => c.lessons)
+      .flatMap(({ lesson, blocks }) =>
+        blocks.map(({ block }) => ({ lesson, block })),
+      )
+      .find(({ block }) => block.id === blockId && block.blockType === 'text');
+  }
+
+  /** The text of a live block; no version moves. */
+  writeText(revisionId: number, blockId: number, html: string): void {
+    const found = this.textBlock(revisionId, blockId);
+    if (found) Object.assign(found.block, { body: html, bodyFormat: 'html' });
+  }
+
+  /** Whether a block's text is typed live, so that saving its lesson leaves it alone. */
+  isLive: (blockId: number) => boolean = () => false;
+
+  /** The lesson of a stored Mô phỏng luồng block of an open draft. */
+  lessonOfFlow(revisionId: number, blockId: number): number | undefined {
+    return this.courses
+      .find((c) => c.draft?.revision.id === revisionId)
+      ?.draft?.chapters.flatMap((c) => c.lessons)
+      .find((l) =>
+        l.blocks.some(
+          (b) => b.block.id === blockId && b.block.blockType === 'flow',
+        ),
+      )?.lesson.id;
+  }
+
+  private manages(record: CourseRecord, request: FakeRequest): boolean {
+    return !this.collaborators
+      .get(record.course.id)
+      ?.has(this.directory.callerId(request));
+  }
+
+  private managed(request: FakeRequest): CourseRecord {
+    const record = this.record(request);
+    return this.manages(record, request) ? record : refuse('accessDenied');
+  }
+
+  /** Adds what the caller may do with the course to an answer that holds its tree. */
+  withAuthoring(request: FakeRequest, reply: FakeReply): FakeReply {
+    const detail = reply.body.data as CourseDetail | null;
+    if (!detail) return reply;
+    const record = this.courses.find((c) => c.course.id === detail.course.id);
+    const { programId, moduleId } = detail.revision;
+    return ok({
+      ...detail,
+      authoring: {
+        manages: !record || this.manages(record, request),
+        programName:
+          this.programs.find((p) => p.id === programId)?.name ?? null,
+        moduleName: this.modules.find((m) => m.id === moduleId)?.name ?? null,
+      },
+    });
+  }
+
+  private listCollaborators(request: FakeRequest): FakeReply {
+    const { id } = this.record(request).course;
+    const caller = this.directory.callerId(request);
+    return ok(
+      [...(this.collaborators.get(id) ?? [])].map(([userId, invitedAt]) => ({
+        ...this.nameAndTeam(userId),
+        me: userId === caller,
+        active: this.directory.isAuthor(userId),
+        invitedAt,
+      })),
+    );
+  }
+
+  private nameAndTeam(userId: string) {
+    const teamId = this.directory
+      .people()
+      .find((p) => p.userId === userId)?.teamId;
+    return {
+      userId,
+      fullName: this.directory.nameOf('user', userId) ?? userId,
+      teamName: teamId ? (this.directory.nameOf('team', teamId) ?? null) : null,
+    };
+  }
+
+  private invitable(record: CourseRecord, request: FakeRequest) {
+    const caller = this.directory.callerId(request);
+    return this.directory
+      .people()
+      .filter(
+        ({ userId, orgId }) =>
+          orgId === record.course.ownerOrgId &&
+          userId !== caller &&
+          userId !== record.course.ownerUserId &&
+          this.directory.isAuthor(userId) &&
+          !this.collaborators.get(record.course.id)?.has(userId),
+      )
+      .map(({ userId }) => this.nameAndTeam(userId));
+  }
+
+  private candidates(request: FakeRequest): FakeReply {
+    const q = (request.query['q'] ?? '').trim().toLowerCase();
+    return ok(
+      this.invitable(this.managed(request), request)
+        .filter((p) => `${p.userId} ${p.fullName}`.toLowerCase().includes(q))
+        .slice(0, 20),
+    );
+  }
+
+  private invite(request: FakeRequest): FakeReply {
+    const record = this.managed(request);
+    const { userId } = request.body as { userId: string };
+    const { id } = record.course;
+    const invited = this.collaborators.get(id) ?? new Map<string, string>();
+    if (!invited.has(userId)) {
+      if (!this.invitable(record, request).some((p) => p.userId === userId))
+        refuse('invalidReference');
+      this.collaborators.set(id, invited.set(userId, now()));
+    }
+    return this.listCollaborators(request);
+  }
+
+  private removeCollaborator(request: FakeRequest): FakeReply {
+    const userId = request.params['userId'] ?? '';
+    const record =
+      userId === this.directory.callerId(request)
+        ? this.record(request)
+        : this.managed(request);
+    this.collaborators.get(record.course.id)?.delete(userId);
+    return ok(null);
+  }
+
   private draftOf(request: FakeRequest): {
     record: CourseRecord;
     draft: CourseDetail;
@@ -1230,19 +1412,207 @@ export class LearningBackend {
     const record = this.record(request);
     const draft = record.draft;
     if (!draft || draft.revision.id !== num(request.params['revisionId'])) {
-      return refuse('stateConflict');
+      return refuse('learningConflict');
     }
     return { record, draft };
   }
 
   private saveDraft(request: FakeRequest): FakeReply {
+    this.managed(request);
     const { record, draft } = this.draftOf(request);
     const command = request.body as SaveDraftCommand;
     if (command.expectedVersion !== draft.revision.rowVersion)
-      refuse('stateConflict');
+      refuse('learningConflict');
     record.draft = this.writeDraft(draft, command, this.callerName(request));
     record.course.updateTime = now();
     return ok(this.latest(record));
+  }
+
+  /** One lesson, checked against its own version; an unchanged lesson moves nothing. */
+  private saveLesson(request: FakeRequest): FakeReply {
+    const { record, draft } = this.draftOf(request);
+    const command = request.body as SaveLessonCommand;
+    const lessonId = num(request.params['lessonId']);
+    const saved = draft.chapters
+      .flatMap((c) => c.lessons)
+      .find((l) => l.lesson.id === lessonId);
+    if (!saved) return refuse('learningNotFound');
+    if (command.expectedVersion !== saved.lesson.rowVersion)
+      refuse('learningConflict');
+    const stored = new Map(saved.blocks.map(({ block }) => [block.id, block]));
+    const sent = {
+      ...command.lesson,
+      blocks: command.lesson.blocks.map((block) => {
+        const text = block.blockId ? stored.get(block.blockId) : undefined;
+        if (!text || text.blockType !== 'text') return block;
+        // Whoever changed it without typing together did not see what the others typed.
+        if (
+          !block.keepText &&
+          this.isLive(text.id) &&
+          (block.body ?? '') !== (text.body ?? '')
+        )
+          refuse('learningConflict');
+        return block.keepText
+          ? {
+              ...block,
+              body: text.body ?? undefined,
+              bodyFormat: text.bodyFormat ?? undefined,
+            }
+          : block;
+      }),
+    };
+    const written = this.writeDraft(
+      draft,
+      {
+        ...this.savedContent(draft),
+        chapters: this.savedChapters(draft).map((chapter) => ({
+          ...chapter,
+          lessons: chapter.lessons.map((lesson) =>
+            lesson.lessonId === lessonId ? { ...sent, lessonId } : lesson,
+          ),
+        })),
+      },
+      this.callerName(request),
+    );
+    const changed = written.chapters
+      .flatMap((c) => c.lessons)
+      .some(
+        (l) =>
+          l.lesson.id === lessonId &&
+          l.lesson.rowVersion !== saved.lesson.rowVersion,
+      );
+    if (!changed) return ok(this.latest(record));
+    // Only the lesson moved: whoever arranges the chapters meanwhile is not refused.
+    written.revision.structureVersion = draft.revision.structureVersion ?? 0;
+    record.draft = written;
+    record.course.updateTime = now();
+    return ok(this.latest(record));
+  }
+
+  private saveStructure(request: FakeRequest): FakeReply {
+    const { record, draft } = this.draftOf(request);
+    const { expectedStructureVersion, deletedLessons, chapters, ...info } =
+      request.body as SaveStructureCommand;
+    if (expectedStructureVersion !== (draft.revision.structureVersion ?? 0))
+      refuse('learningConflict');
+    const saved = new Map(
+      this.savedChapters(draft)
+        .flatMap((c) => c.lessons)
+        .map((l) => [l.lessonId, l]),
+    );
+    const kept = new Set(
+      chapters.flatMap((c) => c.lessons.map((l) => l.lessonId)),
+    );
+    const seen = new Map(
+      deletedLessons.map((l) => [l.lessonId, l.expectedVersion]),
+    );
+    for (const { lesson } of draft.chapters.flatMap((c) => c.lessons)) {
+      if (!kept.has(lesson.id) && seen.get(lesson.id) !== lesson.rowVersion)
+        refuse('learningConflict');
+    }
+    record.draft = this.writeDraft(
+      draft,
+      {
+        ...info,
+        chapters: chapters.map((chapter) => ({
+          ...chapter,
+          lessons: chapter.lessons.map((lesson) => {
+            if (!lesson.lessonId)
+              return {
+                title: lesson.title ?? '',
+                lessonType: lesson.lessonType ?? 'content',
+                estimatedDurationSeconds: lesson.estimatedDurationSeconds ?? 0,
+                blocks: [],
+              };
+            return saved.get(lesson.lessonId) ?? refuse('invalidReference');
+          }),
+        })),
+      },
+      this.callerName(request),
+    );
+    record.course.updateTime = now();
+    return ok(this.latest(record));
+  }
+
+  /** Points a quiz lesson, or the final exam, at `quizId`, if it still holds the quiz the page saw. */
+  linkExam(
+    request: FakeRequest,
+    lessonId: number | null,
+    replacedQuizId: number | null,
+    quizId: number,
+  ): FakeReply {
+    try {
+      const { record, draft } = this.draftOf(request);
+      const lesson = draft.chapters
+        .flatMap((c) => c.lessons)
+        .find((l) => l.lesson.id === lessonId)?.lesson;
+      if (lessonId !== null && lesson?.lessonType !== 'quiz')
+        refuse('validationFailed');
+      const linked = lesson ? lesson.quizId : draft.finalQuizId;
+      if ((linked ?? null) !== replacedQuizId) refuse('learningConflict');
+      const content = this.savedContent(draft);
+      const written = this.writeDraft(
+        draft,
+        {
+          ...content,
+          ...(lesson ? {} : { finalQuizId: quizId }),
+          chapters: this.savedChapters(draft).map((chapter) => ({
+            ...chapter,
+            lessons: chapter.lessons.map((row) =>
+              row.lessonId === lessonId ? { ...row, quizId } : row,
+            ),
+          })),
+        },
+        this.callerName(request),
+      );
+      if (lesson)
+        written.revision.structureVersion =
+          draft.revision.structureVersion ?? 0;
+      record.draft = written;
+      return ok(this.latest(record));
+    } catch (error) {
+      if (error instanceof LearningRefused) return error.reply;
+      throw error;
+    }
+  }
+
+  /** The draft's own chapters as a save spells them, each row with its id. */
+  private savedChapters(draft: CourseDetail): ChapterInput[] {
+    return draft.chapters.map(({ chapter, lessons }) => ({
+      chapterId: chapter.id,
+      title: chapter.title,
+      lessons: lessons.map((detail) => {
+        const input = this.toLessonInput(detail);
+        return {
+          ...input,
+          lessonId: detail.lesson.id,
+          blocks: input.blocks.map((block, index) => ({
+            ...block,
+            blockId: detail.blocks[index].block.id,
+          })),
+        };
+      }),
+    }));
+  }
+
+  /** What the draft holds besides its chapters, as a save spells it. */
+  private savedContent(
+    draft: CourseDetail,
+  ): Omit<SaveDraftCommand, 'expectedVersion' | 'chapters'> {
+    const { revision } = draft;
+    return {
+      programId: revision.programId ?? undefined,
+      moduleId: revision.moduleId ?? undefined,
+      title: revision.title ?? undefined,
+      summary: revision.summary ?? undefined,
+      level: revision.level ?? undefined,
+      defaultRequirement: revision.defaultRequirement ?? 'mandatory',
+      coverAssetId: revision.coverAssetId ?? undefined,
+      coverIcon: revision.coverIcon ?? undefined,
+      objectives: draft.objectives.map((o) => o.description),
+      rewardPoints: draft.completionRule?.rewardPoints ?? 0,
+      finalQuizId: draft.finalQuizId ?? undefined,
+    };
   }
 
   /** The draft revision with the command's fields and tree written, its version moved on by one. */
@@ -1263,7 +1633,9 @@ export class LearningBackend {
       coverAssetId: command.coverAssetId ?? null,
       coverIcon: command.coverIcon ?? null,
       rowVersion: draft.revision.rowVersion + 1,
+      structureVersion: (draft.revision.structureVersion ?? 0) + 1,
       updateTime: now(),
+      lastSavedBy: editor,
     };
     const saved = this.rebuild({ ...draft, revision }, command.chapters, {
       editor,
@@ -1293,22 +1665,18 @@ export class LearningBackend {
   }
 
   private publish(request: FakeRequest): FakeReply {
+    this.managed(request);
     const { record, draft } = this.draftOf(request);
     const parsed = PublishCourseCommandSchema.safeParse(request.body);
     if (!parsed.success) return refuse('validationFailed');
     const { expectedVersion, assignments = [], shareOrgIds = [] } = parsed.data;
-    if (expectedVersion !== draft.revision.rowVersion) refuse('stateConflict');
+    if (expectedVersion !== draft.revision.rowVersion)
+      refuse('learningConflict');
     if (
       !draft.revision.title ||
       draft.chapters.every((c) => c.lessons.length === 0)
     ) {
       refuse('validationFailed');
-    }
-    if (
-      draft.finalQuizId !== null &&
-      this.directory.quizStatus(draft.finalQuizId) !== 'PUBLISHED'
-    ) {
-      refuse('finalExamUnpublished');
     }
     // All or nothing: a refused row puts back everything the publish and the earlier rows changed.
     const before = {
@@ -1324,6 +1692,8 @@ export class LearningBackend {
         state: 'published',
         publishedAt: now(),
         publishedBy: this.directory.callerId(request),
+        lastSavedBy: this.callerName(request),
+        updateTime: now(),
         rowVersion: draft.revision.rowVersion + 1,
       },
     };
@@ -1336,6 +1706,8 @@ export class LearningBackend {
     try {
       this.shareOnPublish(request, record, shareOrgIds);
       this.assignOnPublish(request, record, draft, assignments);
+      if (draft.finalQuizId !== null)
+        this.publishFinalExam(request, record.course.id, draft.finalQuizId);
       const quizzes = new Set(
         draft.chapters.flatMap((chapter) =>
           chapter.lessons.flatMap(({ lesson }) =>
@@ -1358,6 +1730,29 @@ export class LearningBackend {
       throw error;
     }
     return ok(this.latest(record));
+  }
+
+  /** The final exam goes out with the course; its refusal names the exam and undoes the publish. */
+  private publishFinalExam(
+    request: FakeRequest,
+    courseId: number,
+    quizId: number,
+  ): void {
+    if (this.directory.quizStatus(quizId) === 'PUBLISHED') return;
+    try {
+      this.directory.publishLessonQuizzes(request, courseId, [quizId]);
+    } catch (error) {
+      const reply = (error as { reply?: FakeReply }).reply;
+      if (!reply) throw error;
+      const { code, title, message } = BACKEND_RESPONSES.finalExamUnpublished;
+      const reason = reply.body.message ?? message;
+      throw new LearningRefused({
+        status: 200,
+        body: envelopeError(code, title, reason, [
+          { field: 'finalQuizId', code: 'INVALID_VALUE', message: reason },
+        ]),
+      });
+    }
   }
 
   /** The units a publish shares with; one with an active share is left as it is. */
@@ -1442,7 +1837,7 @@ export class LearningBackend {
   }
 
   private changeState(request: FakeRequest): FakeReply {
-    const record = this.record(request);
+    const record = this.managed(request);
     const command = request.body as ChangeCourseStateCommand;
     if (command.expectedVersion !== record.course.rowVersion)
       refuse('stateConflict');
@@ -1455,7 +1850,7 @@ export class LearningBackend {
   }
 
   private copyCourse(request: FakeRequest): FakeReply {
-    const record = this.record(request);
+    const record = this.managed(request);
     const { code } = request.body as { code: string };
     if (
       this.courses.some(
@@ -1506,12 +1901,12 @@ export class LearningBackend {
   }
 
   private listShares(request: FakeRequest): FakeReply {
-    const courseId = this.record(request).course.id;
+    const courseId = this.managed(request).course.id;
     return ok(this.shares.filter((s) => s.courseId === courseId));
   }
 
   private share(request: FakeRequest): FakeReply {
-    const record = this.record(request);
+    const record = this.managed(request);
     const courseId = record.course.id;
     const parsed = ShareCourseCommandSchema.safeParse(request.body);
     if (!parsed.success) return refuse('validationFailed');
@@ -2081,7 +2476,7 @@ export class LearningBackend {
   }
 
   private roleplayResults(request: FakeRequest): FakeReply {
-    const courseId = this.record(request).course.id;
+    const courseId = this.managed(request).course.id;
     const firsts = this.roleplayFirsts.filter(
       (a) => a.courseId === courseId && a.key === request.params['key'],
     );
@@ -2110,7 +2505,7 @@ export class LearningBackend {
   // ---- assignments and groups ---------------------------------------------------------------
 
   private courseAssignments(request: FakeRequest): FakeReply {
-    const courseId = this.record(request).course.id;
+    const courseId = this.managed(request).course.id;
     const orgId = num(request.query['assigningOrgId']);
     const rows = this.assignments
       .filter(

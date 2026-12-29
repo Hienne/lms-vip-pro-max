@@ -79,6 +79,11 @@
     margin: 0;
   }
 
+  &__lesson-people {
+    @include ui.text(sm);
+    margin: 0;
+  }
+
   // The progress of the files still uploading: a fixed-width bar and its percentage.
   &__upload {
     @include ui.row(2);

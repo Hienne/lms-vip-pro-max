@@ -56,7 +56,8 @@ import type { UserMenuValue } from '../header/header';
     '[style.--owl-inset.px]': 'inset()',
     '[style.--shell-gutter]': 'gutter()',
   },
-  // The drafting session is followed by both the chat panel and the course editor below it.
+  // The drafting session outlives the editor page: step 1's confirm moves from the new course page to
+  // the course's edit page.
   providers: [
     ShellStore,
     UsageGuideStore,

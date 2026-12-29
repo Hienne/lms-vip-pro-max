@@ -135,6 +135,16 @@ describe('course endpoints', () => {
       ['openDraft', 'post', '/api/v1/courses/{courseId}/draft'],
       ['saveDraft', 'put', '/api/v1/courses/{courseId}/revisions/{revisionId}'],
       [
+        'saveLesson',
+        'put',
+        '/api/v1/courses/{courseId}/revisions/{revisionId}/lessons/{lessonId}',
+      ],
+      [
+        'saveStructure',
+        'put',
+        '/api/v1/courses/{courseId}/revisions/{revisionId}/structure',
+      ],
+      [
         'publish',
         'post',
         '/api/v1/courses/{courseId}/revisions/{revisionId}/publish',

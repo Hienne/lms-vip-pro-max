@@ -1,0 +1,29 @@
+@use 'ui';
+
+.editing-people {
+  @include ui.row(3);
+  @include ui.text(sm, muted);
+  flex-wrap: wrap;
+  margin-bottom: ui.space(4);
+
+  &__list {
+    @include ui.row(4);
+    flex-wrap: wrap;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__person {
+    @include ui.row(2);
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__name {
+    color: ui.color(text);
+    font-weight: ui.weight(semibold);
+  }
+}

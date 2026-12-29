@@ -9,18 +9,7 @@
 // In the drawer: the counts, the steps in order and the way into the builder.
 .flow-editor__summary {
   @include ui.stack(3);
-}
-
-.flow-editor__digest {
-  @include ui.stack(2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    @include ui.row(2);
-    align-items: flex-start;
-  }
+  padding: ui.space(4);
 }
 
 // Variant A, mobile-first: one column (palette as a wrapping row, scene, steps). From `lg` of its

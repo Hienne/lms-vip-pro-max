@@ -18,6 +18,7 @@ import {
 } from 'rxjs';
 import { EndpointClient } from '../http/endpoint-client';
 import { type AppError, toAppError } from '../errors/app-error';
+import { KeptTexts } from './kept-texts';
 import type { Profile } from './profile';
 import { toProfile } from './to-profile';
 import { TokenStore } from './token-store';
@@ -36,6 +37,7 @@ const NO_MENUS: readonly FunctionCode[] = [];
 export class SessionStore {
   private readonly client = inject(EndpointClient);
   private readonly tokens = inject(TokenStore);
+  private readonly keptTexts = inject(KeptTexts);
 
   private readonly state = {
     restoreRequest: signal<object | undefined>(undefined),
@@ -90,7 +92,11 @@ export class SessionStore {
     stream: () =>
       this.client.call(authV1Endpoints.logout).pipe(
         catchError(() => of(null)),
-        tap(() => this.expire()),
+        tap(() => {
+          const userId = this.user$()?.userId;
+          if (userId) this.keptTexts.clear(userId);
+          this.expire();
+        }),
       ),
   });
 

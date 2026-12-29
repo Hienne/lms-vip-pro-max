@@ -17,3 +17,8 @@ globalThis.ResizeObserver ??= class {
   unobserve = vi.fn();
   disconnect = vi.fn();
 };
+
+// jsdom lays nothing out, so a range has no rectangles; the lesson editor asks for them to scroll
+// the cursor into view.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();

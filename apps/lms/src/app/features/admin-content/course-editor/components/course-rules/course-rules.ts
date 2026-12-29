@@ -92,7 +92,7 @@ const QUIZ_STATUS_LABEL: Record<QuizSummary['status'], string> = {
 export class CourseRules {
   protected readonly createOption = 'create';
   readonly draft = input.required<FieldTree<CourseDraftValue>>();
-  /** The fields that still hold what the assistant wrote: each shows "AI đề xuất". */
+  /** The fields that still hold what the assistant wrote: each shows its marker. */
   readonly suggested = input<ReadonlySet<FillField>>(new Set());
 
   protected readonly store = inject(CourseEditorStore);

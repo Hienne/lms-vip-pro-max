@@ -105,6 +105,8 @@ export class CourseOutline {
   readonly lessonNotes = input<ReadonlyMap<string, LessonNoteView>>(new Map());
   /** The files chosen in this editor by block key: a lesson row shows the ones still on their way. */
   readonly uploads = input<Readonly<Record<string, UploadEntry>>>({});
+  /** The names of the other people by the id of the lesson they have open. */
+  readonly people = input<ReadonlyMap<number, readonly string[]>>(new Map());
   readonly editLesson = output<LessonTarget>();
   /** Blocks deleted with files still uploading: the page stops those uploads. */
   readonly uploadsDropped = output<readonly string[]>();
@@ -150,6 +152,8 @@ export class CourseOutline {
       return byRow;
     },
   );
+  protected readonly peopleAt = (lesson: LessonValue): string =>
+    (this.people().get(lesson.id ?? 0) ?? []).join(', ');
   protected readonly uploadOf = (lesson: LessonValue) =>
     lessonUploadOf(
       lesson.blocks.map((b) => b.key),
@@ -181,6 +185,16 @@ export class CourseOutline {
       .filter((key) => isBusy(uploads[key]));
   }
 
+  /** Who has one of the lessons open: deleting it takes away what they are working on. */
+  private peopleIn(lessons: readonly LessonValue[]): string {
+    const names = new Set(
+      lessons.flatMap((l) => this.people().get(l.id ?? 0) ?? []),
+    );
+    return names.size
+      ? ` ${[...names].join(', ')} đang mở ${lessons.length > 1 ? 'bài trong chương này' : 'bài này'}; phần họ đang soạn sẽ được đề nghị giữ thành bài mới.`
+      : '';
+  }
+
   protected async removeChapter(index: number): Promise<void> {
     const chapter = this.chapters()[index];
     const uploading = this.uploadingKeys(chapter.lessons);
@@ -189,7 +203,7 @@ export class CourseOutline {
       !(await firstValueFrom(
         confirm(this.dialog, {
           title: 'Xóa chương?',
-          message: `Chương có ${chapter.lessons.length} bài học sẽ bị xóa cùng khi lưu.${uploading.length ? ` ${UPLOADS_CANCELLED}` : ''}`,
+          message: `Chương có ${chapter.lessons.length} bài học sẽ bị xóa cùng khi lưu.${this.peopleIn(chapter.lessons)}${uploading.length ? ` ${UPLOADS_CANCELLED}` : ''}`,
           confirmLabel: 'Xóa chương',
           tone: 'danger',
         }),
@@ -227,7 +241,7 @@ export class CourseOutline {
     const confirmed = await firstValueFrom(
       confirm(this.dialog, {
         title: 'Xóa bài học?',
-        message: `Bài học và các khối nội dung sẽ bị xóa khi lưu.${uploading.length ? ` ${UPLOADS_CANCELLED}` : ''}`,
+        message: `Bài học và các khối nội dung sẽ bị xóa khi lưu.${this.peopleIn([this.chapters()[chapter].lessons[lesson]])}${uploading.length ? ` ${UPLOADS_CANCELLED}` : ''}`,
         confirmLabel: 'Xóa',
         tone: 'danger',
       }),

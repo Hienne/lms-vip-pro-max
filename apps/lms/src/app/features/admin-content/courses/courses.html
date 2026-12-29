@@ -103,6 +103,9 @@
         >{{ row.title }}</a
       >
       <div uiTableSub class="courses__code">{{ row.card.code }}</div>
+      @if (row.card.invited) {
+      <div uiTableSub>Được mời soạn</div>
+      }
     </ng-template>
     <ng-template uiDataTableCell="level" [of]="store.rows$()" let-row>
       {{ row.level || '—' }}
@@ -132,6 +135,7 @@
         >
           <ui-icon name="pen-line" size="sm" />
         </a>
+        @if (store.menuFor(row).length) {
         <ui-menu
           [label]="'Thêm thao tác cho ' + row.title"
           icon="ellipsis"
@@ -142,6 +146,7 @@
           [entries]="store.menuFor(row)"
           (selected)="store.act(row, $event)"
         />
+        }
       </div>
     </ng-template>
   </ui-data-table>

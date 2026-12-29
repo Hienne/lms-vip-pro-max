@@ -69,11 +69,20 @@ hay nộp bài thi. Khi đang soạn dở, hộp xác nhận rời trang vẫn �
    giải hết quyết định. Kịch bản còn thiếu vẫn lưu nháp được nhưng không xuất bản được. Khi có học viên trả lời,
    **Kết quả của học viên** cho biết số người trả lời, tỷ lệ đúng ngay lần đầu và lựa chọn sai nhiều nhất,
    không có tên học viên.
+   **Soạn cùng đồng nghiệp:** đầu trang ghi ai đang cùng mở và họ ở bài nào. Văn bản của bài tự lưu khi gõ, mọi
+   người trong bài thấy ngay; dòng trên khung soạn cho biết chữ đã lưu, đang lưu hay còn trên máy này. Mất mạng vẫn
+   gõ tiếp được, có mạng thì chữ tự gửi. Các phần khác của bài (tên, thời lượng, tệp, luồng) chỉ lưu khi bấm **Lưu**.
+   Nếu đồng nghiệp đã lưu trước, chọn **Xem bản mới** hoặc **Giữ bản của tôi thành bài mới**. Mỗi khối Mô phỏng luồng
+   chỉ một người sửa một lúc: bấm **Sửa luồng** để sửa; người khác xem được, người quản lý khóa có thể **Tiếp quản**.
+   Muốn mời giảng viên không quản lý khóa, bấm **Người cùng soạn** ở đầu trang rồi chọn **Mời**. Họ sửa được chương,
+   bài và bài kiểm tra của bài, không xuất bản hay giao khóa được.
 6. **Tạo khóa — Bài thi & điều kiện.** Ở **Bài kiểm tra dùng để xét hoàn thành**, giữ Không yêu cầu,
    chọn bài đã có hoặc chọn **Tạo mới bài thi cuối khóa**. Với bài mới, nhập cấu hình và chọn câu hỏi từ
    chương trình; **Tiếp theo** lưu bài thi và liên kết khóa theo luồng của form. Kiểm tra điểm đạt, điều
    kiện học trước, lượt thi lại và cấu hình nâng cao trước khi lưu.
 7. **Tạo khóa — Đối tượng & xuất bản.** Chọn đơn vị/nhóm/người học, thời hạn và rà soát bản xem trước.
+   Khi còn người đang soạn, hộp xác nhận nêu tên họ: chữ đã gõ được đưa vào bản xuất bản, phần chưa bấm Lưu
+   thì không.
    Chỉ bấm xuất bản khi hoàn thiện nội dung và điều kiện. Hướng dẫn tương tác chỉ giới thiệu vùng bước 2–4
    trên thanh bước; bạn vẫn phải tự hoàn thành form và qua validation, không có dữ liệu mẫu được tạo ngầm.
 8. **Quản lý bài kiểm tra.** Mở `/admin/quizzes`, chọn chương trình và khóa. **Quay lại / Tiếp theo**

@@ -211,7 +211,7 @@ export const BACKEND_RESPONSES = {
     code: 'ASSISTANT-COURSE_JOBS_RETIRED',
     title: 'Tính năng đã thay đổi',
     message:
-      'Tạo khóa học bằng AI theo cách cũ đã ngừng. Hãy dùng Soạn cùng trợ lý.',
+      'Tạo khóa học bằng AI theo cách cũ đã ngừng. Hãy dùng Trợ lý ngoài.',
   },
   // LearningResponseCode: the study session protocol. All are HTTP 200 `ERROR` envelopes.
   sessionInUse: {

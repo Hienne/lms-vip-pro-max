@@ -8,6 +8,7 @@ import { CourseDraftingStore } from '../../course-drafting/course-drafting.store
 import { parseAppConfig, provideAppConfig } from '../../config/app-config';
 import { testAppConfig } from '../../config/app-config.testing';
 import { MockBackend } from './mock-api.interceptor';
+import { NO_SOCKETS } from './mock-socket.testing';
 import {
   provideMockBackendHttp,
   signInToMockBackend,
@@ -22,7 +23,8 @@ import { SessionStore } from '../../session/session.store';
 /**
  * Screen specs of the content and assignment admin, run against the seeded in-memory backend as
  * `quantri` (000002, admin of org 1). Every backend call is recorded on `calls`. `providers` replace
- * services a spec cannot run for real, such as the hasher that needs a worker.
+ * services a spec cannot run for real, such as the hasher that needs a worker. Sockets are refused
+ * unless a spec provides `MOCK_SOCKETS`.
  */
 export function setUpAdminScreen(providers: Provider[] = []) {
   let harness: RouterTestingHarness;
@@ -39,6 +41,7 @@ export function setUpAdminScreen(providers: Provider[] = []) {
         { provide: SessionStore, useClass: FakeSessionStore },
         // The shell provides it in the app; screens render here without the shell.
         CourseDraftingStore,
+        NO_SOCKETS,
         ...providers,
       ],
     });

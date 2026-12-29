@@ -1,9 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  courseEndpoints,
-  type AnyEndpoint,
-  type SaveDraftCommand,
-} from '@lms/contracts';
+import { courseEndpoints, type AnyEndpoint } from '@lms/contracts';
 import {
   envelopeError,
   NAPAS_FLOW,
@@ -15,6 +11,7 @@ import { setUpAdminScreen } from '../../../core/dev/mock-api/admin-screen.testin
 import { MockBackend } from '../../../core/dev/mock-api/mock-api.interceptor';
 import { FakeHasher } from './data-access/fake-hasher.testing';
 import { Sha256Hasher } from './data-access/sha256-hasher';
+import { savedDraft } from './saved-draft.testing';
 
 const LESSON = 'Luồng giao dịch từ kênh đến sổ cái';
 
@@ -37,11 +34,13 @@ describe('CourseEditor with a Kịch bản', () => {
           'button[aria-label="Sửa bài học"]',
         ) ?? undefined,
     );
+  const editFlow = async () => {
+    await openLesson();
+    await screen.click(screen.button('Sửa luồng', screen.drawer()!));
+  };
   const sentFlow = () =>
-    (
-      screen.lastCall(courseEndpoints.saveDraft)!.body as SaveDraftCommand
-    ).chapters
-      .flatMap((c) => c.lessons)
+    savedDraft(screen)
+      .chapters.flatMap((c) => c.lessons)
       .flatMap((l) => l.blocks)
       .find((b) => b.blockType === 'flow')!;
 
@@ -49,7 +48,7 @@ describe('CourseEditor with a Kịch bản', () => {
     await screen.open('/admin/courses/1/edit');
     await screen.click(screen.button('Mở bản nháp để sửa'));
     await step('Nội dung khóa học');
-    await openLesson();
+    await editFlow();
   }
 
   it('saves what the author changed and shows it again', async () => {
@@ -66,7 +65,7 @@ describe('CourseEditor with a Kịch bản', () => {
       ...NAPAS_ROLEPLAY,
       context: 'Khách chuyển 50 triệu.',
     });
-    await openLesson();
+    await editFlow();
     expect(context().value).toBe('Khách chuyển 50 triệu.');
   });
 
@@ -91,7 +90,7 @@ describe('CourseEditor with a Kịch bản', () => {
     await screen.click(screen.button('Lưu nháp'));
     expect(sentFlow().completionMode).toBe('roleplay');
 
-    await openLesson();
+    await editFlow();
     expect(required()!.checked).toBe(true);
     await screen.click(screen.button('Bỏ kịch bản', screen.drawer()!));
     await screen.click(screen.button('Bỏ kịch bản', screen.alertDialog()!));

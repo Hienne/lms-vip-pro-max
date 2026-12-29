@@ -1,0 +1,81 @@
+@if (mark.ended$(); as message) {
+<ui-alert tone="warning">{{ message }}</ui-alert>
+} @if (mark.error$(); as error) {
+<ui-alert tone="danger">{{ error.message }}</ui-alert>
+} @if (editable()) { @if (mark.mine$()) {
+<div class="flow-part__bar">
+  <p class="flow-part__state">
+    Bạn đang sửa luồng này, người khác chỉ xem được.
+  </p>
+  <button uiButton type="button" size="sm" (click)="mark.giveUp()">
+    Ngừng sửa
+  </button>
+</div>
+}
+<ng-content />
+} @else {
+<div class="flow-part__bar">
+  @if (mark.holder$(); as name) {
+  <p class="flow-part__state" role="status">
+    <strong>{{ name }}</strong> đang sửa. Bạn xem được, chưa sửa được.
+  </p>
+  @if (mark.canTakeOver$()) {
+  <button
+    uiButton
+    type="button"
+    size="sm"
+    [disabled]="mark.isTaking$()"
+    (click)="mark.askToTakeOver()"
+  >
+    Tiếp quản
+  </button>
+  } } @else {
+  <p class="flow-part__state">Mỗi lúc một người sửa luồng.</p>
+  <button
+    uiButton
+    type="button"
+    size="sm"
+    [disabled]="mark.isTaking$()"
+    (click)="mark.edit()"
+  >
+    <ui-icon name="pen-line" size="sm" />Sửa luồng
+  </button>
+  }
+  <button uiButton type="button" size="sm" (click)="previewing.set(true)">
+    <ui-icon name="play" size="sm" />Xem thử
+  </button>
+</div>
+<div uiCard class="flow-part__view">
+  <app-flow-digest [flow]="flow()" />
+  @if (roleplay(); as roleplay) {
+  <dl class="flow-part__facts">
+    <dt>Vai</dt>
+    <dd>{{ role() ?? 'Chưa chọn' }}</dd>
+    <dt>Bối cảnh</dt>
+    <dd>{{ roleplay.context || 'Chưa có' }}</dd>
+    <dt>Quyết định</dt>
+    <dd>{{ roleplay.decisions.length }}</dd>
+  </dl>
+  @if (courseId(); as courseId) {
+  <app-roleplay-results
+    [courseId]="courseId"
+    [flow]="flow()"
+    [roleplay]="roleplay"
+  />
+  } }
+</div>
+}
+
+<ng-template
+  [uiDrawer]="previewing()"
+  uiDrawerTitle="Xem thử Mô phỏng luồng"
+  uiDrawerVariant="dialog"
+  uiDrawerSize="full"
+  (uiDrawerDismiss)="previewing.set(false)"
+>
+  @if (roleplay(); as roleplay) {
+  <app-roleplay-preview [flow]="flow()" [roleplay]="roleplay" />
+  } @else {
+  <app-flow-player [flow]="flow()" />
+  }
+</ng-template>

@@ -1,0 +1,18 @@
+<p class="flow-digest__muted">
+  {{ flow().objects.length }} đối tượng · {{ flow().steps.length }} bước chuyển
+</p>
+<ol class="flow-digest__steps">
+  @for (row of rows(); track row.id; let i = $index) {
+  <li>
+    <span class="flow-digest__no">{{ i + 1 }}</span>
+    <span class="flow-digest__text">
+      <span>{{ row.title }}</span>
+      <span class="flow-digest__muted">{{ row.route }}</span>
+    </span>
+  </li>
+  } @empty {
+  <li class="flow-digest__muted">
+    Chưa có bước chuyển nào. Cần ít nhất 1 bước để xuất bản.
+  </li>
+  }
+</ol>

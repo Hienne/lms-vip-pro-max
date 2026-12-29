@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /**
- * The old "Tạo bằng AI" job start is retired: the backend answers it with HTTP 410 and "Soạn cùng
- * trợ lý" replaced it (ADR 0002). Jobs started before still run, so the app keeps reading them
+ * The old "Tạo bằng AI" job start is retired: the backend answers it with HTTP 410, and courses
+ * are drafted with a Trợ lý ngoài (ADR 0004). Jobs started before still run, so the app keeps reading them
  * (`courseJobEndpoints.get/list/active`, the review screen), but no app code may start one.
  */
 

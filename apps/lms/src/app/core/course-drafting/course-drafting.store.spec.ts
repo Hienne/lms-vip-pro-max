@@ -4,14 +4,12 @@ import {
 } from '@angular/common/http/testing';
 import { ErrorHandler, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
 import {
   draftingSessionFixture,
   draftingStepFixture,
   envelopeOk,
 } from '@lms/mocks';
 import type { DraftingSession } from '@lms/contracts';
-import { AgentChatStore } from '../assistant/agent-chat.store';
 import { parseAppConfig, provideAppConfig } from '../config/app-config';
 import { testAppConfig } from '../config/app-config.testing';
 import { provideEnvelopeHttpClient } from '../http/http.testing';
@@ -32,27 +30,15 @@ const proposing = (): DraftingSession => ({
 
 describe('CourseDraftingStore', () => {
   let backend: HttpTestingController;
-  const chat = {
-    conversationId$: signal<number | null>(null),
-    isOpen$: signal(false),
-    isAnswering$: signal(false),
-    reloadConversation: vi.fn(),
-  };
 
   beforeEach(() => {
     vi.useFakeTimers();
-    chat.conversationId$.set(null);
-    chat.isOpen$.set(false);
-    chat.isAnswering$.set(false);
-    chat.reloadConversation.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideAppConfig(parseAppConfig(testAppConfig())),
         provideEnvelopeHttpClient(),
-        provideRouter([]),
         { provide: SessionStore, useClass: FakeSessionStore },
         { provide: ErrorHandler, useValue: { handleError: () => undefined } },
-        { provide: AgentChatStore, useValue: chat },
         // Provided by the shell in the app.
         CourseDraftingStore,
       ],
@@ -127,7 +113,7 @@ describe('CourseDraftingStore', () => {
     expect(reads()).toHaveLength(0);
   });
 
-  it('stops asking once the editor page is left and no chat card shows the session', async () => {
+  it('stops asking once the editor page is left', async () => {
     const store = await open(proposing());
 
     store.leaveEditor(editorPage);
@@ -137,16 +123,11 @@ describe('CourseDraftingStore', () => {
     expect(await poll()).toHaveLength(0);
   });
 
-  it('asks while the chat panel is open on the conversation that started the session', async () => {
-    chat.conversationId$.set(5);
-    const store = await open({ ...proposing(), conversationId: 5 }, false);
-    expect(await poll()).toHaveLength(0);
-
-    chat.isOpen$.set(true);
-    await settle();
+  it('does not ask for a session that is followed but shown by no page', async () => {
+    const store = await open(proposing(), false);
 
     expect(store.isProposing$()).toBe(true);
-    expect(await poll()).toHaveLength(1);
+    expect(await poll()).toHaveLength(0);
   });
 
   it('stops a proposing step and reads the session again', async () => {
@@ -179,83 +160,5 @@ describe('CourseDraftingStore', () => {
     await settle();
 
     backend.expectNone((r) => r.url === STOP);
-  });
-
-  describe('"Đã chốt" on the chat card', () => {
-    const card = {
-      sessionId: 1,
-      step: 2 as const,
-      state: 'proposed' as const,
-      courseId: 40,
-    };
-
-    it('asks the editor page that shows the session to confirm it', async () => {
-      const store = await open(draftingSessionFixture(1));
-      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
-
-      store.confirmFromChat(card);
-
-      expect(store.confirmRequest$()).toEqual({ sessionId: 1, step: 2 });
-      expect(navigate).not.toHaveBeenCalled();
-      store.confirmRequestTaken();
-      expect(store.confirmRequest$()).toBeNull();
-    });
-
-    it('opens the editor at that step when no page shows the session', async () => {
-      const store = TestBed.inject(CourseDraftingStore);
-      const navigate = vi
-        .spyOn(TestBed.inject(Router), 'navigateByUrl')
-        .mockResolvedValue(true);
-
-      store.confirmFromChat(card);
-      store.openEditor({ ...card, courseId: null, step: 1 });
-
-      expect(store.confirmRequest$()).toBeNull();
-      expect(navigate.mock.calls.map(([url]) => url)).toEqual([
-        '/admin/courses/40/edit?step=1',
-        '/admin/courses/new?session=1',
-      ]);
-    });
-  });
-
-  describe('the conversation that started the session', () => {
-    it('is read again when a step of the session moves on, once per change', async () => {
-      chat.conversationId$.set(5);
-      const store = await open({ ...proposing(), conversationId: 5 });
-      expect(chat.reloadConversation).toHaveBeenCalledExactlyOnceWith(5);
-
-      const again = await poll();
-      again[0].flush(
-        envelopeOk({ ...draftingSessionFixture(1), conversationId: 5 }),
-      );
-      await settle();
-      store.refresh();
-      await settle();
-      reads()[0].flush(
-        envelopeOk({ ...draftingSessionFixture(1), conversationId: 5 }),
-      );
-      await settle();
-
-      expect(chat.reloadConversation).toHaveBeenCalledTimes(2);
-    });
-
-    it('waits for the answer on its way', async () => {
-      chat.conversationId$.set(5);
-      chat.isAnswering$.set(true);
-      await open({ ...draftingSessionFixture(1), conversationId: 5 });
-      expect(chat.reloadConversation).not.toHaveBeenCalled();
-
-      chat.isAnswering$.set(false);
-      await settle();
-
-      expect(chat.reloadConversation).toHaveBeenCalledExactlyOnceWith(5);
-    });
-
-    it('is not read for a session another conversation started', async () => {
-      chat.conversationId$.set(5);
-      await open({ ...draftingSessionFixture(1), conversationId: 6 });
-
-      expect(chat.reloadConversation).not.toHaveBeenCalled();
-    });
   });
 });

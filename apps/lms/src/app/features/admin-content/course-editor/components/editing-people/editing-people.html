@@ -1,0 +1,18 @@
+@if (rows().length) {
+<div class="editing-people">
+  <span id="editing-people-label" class="editing-people__label"
+    >Đang cùng mở</span
+  >
+  <ul class="editing-people__list" aria-labelledby="editing-people-label">
+    @for (person of rows(); track person.name) {
+    <li class="editing-people__person">
+      <ui-avatar size="sm" aria-hidden="true" [name]="person.name" />
+      <span
+        ><span class="editing-people__name">{{ person.name }}</span> @if
+        (person.at) { ở bài {{ person.at }} }</span
+      >
+    </li>
+    }
+  </ul>
+</div>
+}

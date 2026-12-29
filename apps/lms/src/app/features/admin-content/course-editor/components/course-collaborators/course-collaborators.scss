@@ -1,0 +1,43 @@
+@use 'ui';
+
+.course-collaborators {
+  @include ui.stack(4);
+
+  &__note {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__person {
+    @include ui.row-between(3);
+    flex-wrap: nowrap;
+    padding-block: ui.space(3);
+    border-block-end: 1px solid ui.color(border);
+  }
+
+  &__who {
+    @include ui.stack(1);
+    min-width: 0;
+  }
+
+  &__name {
+    font-weight: ui.weight(medium);
+    overflow-wrap: anywhere;
+  }
+
+  &__invite {
+    @include ui.stack(3);
+  }
+
+  &__heading {
+    @include ui.text(md);
+    margin: 0;
+    font-weight: ui.weight(semibold);
+  }
+}

@@ -1,0 +1,81 @@
+@use 'ui';
+
+app-lesson-rich-text {
+  display: block;
+  min-width: 0;
+}
+
+.lesson-text-editor__body.ProseMirror {
+  position: relative;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+
+  // The space around text is the text of the lesson here, so the outline is the one of the card.
+  &:focus {
+    outline: none;
+  }
+
+  li > p + :is(ul, ol) {
+    margin-block-start: 0;
+  }
+
+  .ProseMirror-selectednode,
+  .selectedCell {
+    outline: 2px solid ui.color(primary);
+    outline-offset: -2px;
+  }
+
+  // The place between two blocks where the cursor can stand, for example after a last table.
+  .ProseMirror-gapcursor {
+    display: none;
+    pointer-events: none;
+    position: absolute;
+
+    &::after {
+      content: '';
+      display: block;
+      position: absolute;
+      top: -2px;
+      width: ui.space(5);
+      border-top: 1px solid ui.color(text);
+    }
+  }
+  &.ProseMirror-focused .ProseMirror-gapcursor {
+    display: block;
+  }
+
+  img.ProseMirror-separator {
+    display: inline;
+    width: 0;
+    height: 0;
+    margin: 0;
+  }
+
+  // Somebody else's cursor. The name stands over the line, so the text around it does not move.
+  .lesson-cursor {
+    position: relative;
+    margin-inline: -1px;
+    border-inline: 1px solid ui.color(primary);
+    pointer-events: none;
+
+    &__name {
+      position: absolute;
+      inset-block-end: 100%;
+      inset-inline-start: -1px;
+      padding-inline: ui.space(1);
+      background: ui.color(primary);
+      @include ui.text(sm);
+      color: ui.color(on-primary);
+      white-space: nowrap;
+      user-select: none;
+
+      &--before {
+        inset-inline: auto -1px;
+      }
+    }
+
+    &__selection {
+      background: ui.color(border);
+    }
+  }
+}

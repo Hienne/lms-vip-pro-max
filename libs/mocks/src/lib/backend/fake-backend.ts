@@ -1,7 +1,12 @@
 import {
   assessmentV1Endpoints,
   courseEndpoints,
+  editingEndpoints,
+  COURSE_LIMITS,
+  CreateLiveTextSchema,
+  SaveLiveHtmlSchema,
   CourseExamCommandSchema,
+  DraftExamCommandSchema,
   CourseDetailSchema,
   QuizDetailV1Schema,
   adminOrgEndpoints,
@@ -41,7 +46,6 @@ import {
   type SaveRoleCommand,
   type ScopeType,
   type CourseDetail,
-  type DraftingStepNumber,
   type TeamInfo,
   type UserDetail,
   type UserInfo,
@@ -70,11 +74,6 @@ import {
   AGENT_PROFILE_INVALID,
   AGENT_PROFILE_NOT_OFFERED,
   AGENT_PROFILE_UNCHANGED,
-  AGENT_COURSE_ATTACH_FIRST,
-  AGENT_COURSE_FOR_INSTRUCTORS,
-  AGENT_COURSE_SOURCE_NOT_FOUND,
-  agentCourseDraftingEvents,
-  agentToolReplyEvents,
   AGENT_SCREEN_REFUSED,
   agentActionEvents,
   agentAiErrorEvents,
@@ -88,6 +87,7 @@ import {
 import { ConversationBook } from '../assistant-agent/conversation-book';
 import { envelopeError, envelopeOk } from '../envelope';
 import { CommunityBackend } from '../community/community.backend';
+import { EditingChannelMock } from '../learning/editing-channel.mock';
 import { LearningBackend } from '../learning/learning.backend';
 import { learnerPointsFixtures } from '../learning/learning.fixtures';
 import {
@@ -107,10 +107,6 @@ import {
 import { CourseJobMock } from '../assistant-course/course-job.mock';
 import { DraftingSessionMock } from '../assistant-drafting/drafting-session.mock';
 import { ExternalConnectionMock } from '../assistant-external/external-connection.mock';
-import {
-  draftingFailedMessage,
-  draftingStepMessage,
-} from '../assistant-drafting/drafting-session.fixtures';
 import { LearnerQuizMock } from '../assessment/learner-quiz.mock';
 import { LearningLoopMock } from '../learning-loop/learning-loop.mock';
 import { learningReportHandlers } from '../reports/learning-report.handlers';
@@ -260,7 +256,7 @@ export class FakeBackend {
   private readonly learnerQuiz = new LearnerQuizMock();
   private readonly learningLoop = new LearningLoopMock();
   private readonly courseJobs = new CourseJobMock();
-  /** Public so a spec can turn its knobs (`failNext`, `takeCodeOnConfirm`, `pollsBeforeProposal`). */
+  /** Public so a spec can play the Trợ lý ngoài (`startExternal`, `proposeExternal`). */
   readonly draftingSessions = new DraftingSessionMock();
   readonly externalConnections = new ExternalConnectionMock();
   private orgs: Mutable<SeedOrg>[] = SEED_ORGS.map((o) => ({ ...o }));
@@ -298,10 +294,6 @@ export class FakeBackend {
   private pendingActions = new Map<string, PendingProposal>();
   private nextActionSeq = 1;
   private book = new ConversationBook();
-
-  constructor() {
-    this.wireDraftingChat();
-  }
 
   /** Lowers the row limit of the progress export, to see the refusal without 10,000 rows. */
   limitProgressExport(rows: number): void {
@@ -362,6 +354,7 @@ export class FakeBackend {
     },
     reportScope: (request) => this.reportScope(request),
     dashboardScope: (request) => this.dashboardScope(request),
+    isAuthor: (userId) => this.hasRole(userId, COURSE_JOB_ROLES),
     isSystemAdmin: (request) => this.isGlobalAdmin(this.caller(request)),
     nameOf: (type, id) => {
       switch (type) {
@@ -436,6 +429,20 @@ export class FakeBackend {
     [knowledgeEndpoints.ask, (r) => this.ask(r)],
     [knowledgeEndpoints.askStream, (r) => this.askStream(r)],
     [agentEndpoints.stream, (r) => this.agentStream(r)],
+    [editingEndpoints.ticket, (r) => this.editingTicket(r)],
+    [editingEndpoints.takeMark, (r) => this.takeMark(r)],
+    [editingEndpoints.releaseMark, (r) => this.releaseMark(r)],
+    [editingEndpoints.text, (r) => this.openText(r)],
+    [editingEndpoints.createText, (r) => this.createText(r)],
+    [editingEndpoints.saveTextHtml, (r) => this.saveTextHtml(r)],
+    [editingEndpoints.preparePublish, (r) => this.preparePublish(r)],
+    [
+      editingEndpoints.resumeEditing,
+      (r) => {
+        this.editing.stop(this.learning.draftToEdit(r).revisionId, false);
+        return { status: 200, body: envelopeOk(null) };
+      },
+    ],
     [agentEndpoints.cancelTurn, (r) => this.cancelTurn(r)],
     [agentEndpoints.confirmAction, (r) => this.confirmAction(r)],
     [agentEndpoints.cancelAction, (r) => this.cancelAction(r)],
@@ -466,10 +473,163 @@ export class FakeBackend {
     );
   }
 
+  /** The live channel of the course drafts; a spec scripts the other authors on it. */
+  readonly editing = new EditingChannelMock((revisionId) =>
+    this.learning.draftVersion(revisionId),
+  );
+
+  private readonly keepLiveTexts = (this.learning.isLive = (blockId) =>
+    this.editing.liveText && !!this.editing.text(blockId));
+
+  private editingTicket(request: FakeRequest): FakeReply {
+    const { revisionId, name } = this.learning.draftToEdit(request);
+    return {
+      status: 200,
+      body: envelopeOk({
+        ticket: this.editing.ticket(revisionId, name),
+        expiresAt: new Date(Date.now() + 20_000).toISOString(),
+      }),
+    };
+  }
+
+  private takeMark(request: FakeRequest): FakeReply {
+    const { revisionId, name, manages } = this.learning.draftToEdit(request);
+    const blockId = Number(request.params['blockId']);
+    const lesson = this.learning.lessonOfFlow(revisionId, blockId);
+    const { takeOver } = request.body as { takeOver: boolean };
+    if (lesson === undefined) return backendRefusal('learningNotFound');
+    if (takeOver && !manages) return backendRefusal('accessDenied');
+    const holder = this.editing.mark(
+      blockId,
+      { revisionId, lesson, name },
+      takeOver,
+    );
+    return {
+      status: 200,
+      body: envelopeOk({
+        mine: holder === name,
+        name: holder,
+        expiresAt: new Date(Date.now() + 180_000).toISOString(),
+        canTakeOver: manages,
+      }),
+    };
+  }
+
+  private releaseMark(request: FakeRequest): FakeReply {
+    const { name } = this.learning.draftToEdit(request);
+    this.editing.release(Number(request.params['blockId']), name);
+    return { status: 200, body: envelopeOk(null) };
+  }
+
+  private openText(request: FakeRequest): FakeReply {
+    const { revisionId } = this.learning.draftToEdit(request);
+    const blockId = Number(request.params['blockId']);
+    const found = this.learning.textBlock(revisionId, blockId);
+    if (!found) return backendRefusal('learningNotFound');
+    if (!this.editing.liveText)
+      return { status: 200, body: envelopeOk({ live: false }) };
+    const { body, bodyFormat, rowVersion } = found.block;
+    const document = this.editing.text(blockId);
+    return {
+      status: 200,
+      body: envelopeOk(
+        document
+          ? { live: true, document }
+          : { live: true, body, bodyFormat, blockVersion: rowVersion },
+      ),
+    };
+  }
+
+  private createText(request: FakeRequest): FakeReply {
+    const { revisionId } = this.learning.draftToEdit(request);
+    const blockId = Number(request.params['blockId']);
+    const command = CreateLiveTextSchema.parse(request.body);
+    const found = this.learning.textBlock(revisionId, blockId);
+    if (!found) return backendRefusal('learningNotFound');
+    if (
+      !this.editing.text(blockId) &&
+      command.blockVersion !== found.block.rowVersion
+    )
+      return backendRefusal('learningConflict');
+    return {
+      status: 200,
+      body: envelopeOk({
+        live: true,
+        document: this.editing.createText(revisionId, blockId, command),
+      }),
+    };
+  }
+
+  private saveTextHtml(request: FakeRequest): FakeReply {
+    const { revisionId } = this.learning.draftToEdit(request);
+    const blockId = Number(request.params['blockId']);
+    const command = SaveLiveHtmlSchema.parse(request.body);
+    const saved = this.editing.saveHtml(blockId, command, () => {
+      if (command.html.length > COURSE_LIMITS.body) return 'long';
+      this.learning.writeText(revisionId, blockId, command.html);
+      return null;
+    });
+    return saved
+      ? { status: 200, body: envelopeOk(saved) }
+      : backendRefusal('learningConflict');
+  }
+
+  private preparePublish(request: FakeRequest): FakeReply {
+    const { revisionId, manages } = this.learning.draftToEdit(request);
+    if (!manages) return backendRefusal('accessDenied');
+    this.editing.stop(revisionId, true);
+    return {
+      status: 200,
+      body: envelopeOk({
+        stopsUntil: new Date(Date.now() + 30_000).toISOString(),
+        late: this.editing
+          .late(revisionId)
+          .map(({ block, number, problem }) => {
+            const lesson = this.learning.textBlock(revisionId, block)?.lesson;
+            return {
+              blockId: block,
+              lessonId: lesson?.id ?? 0,
+              lessonTitle: lesson?.title ?? '',
+              number,
+              problem,
+            };
+          }),
+      }),
+    };
+  }
+
+  /** What a call did to the live texts: a publish ends them, a deleted block takes its text along. */
+  private followTexts(endpoint: AnyEndpoint, request: FakeRequest): void {
+    if (endpoint === courseEndpoints.publish) {
+      const revisionId = Number(request.params['revisionId']);
+      this.editing.stop(revisionId, false);
+      if (this.learning.draftVersion(revisionId) === undefined)
+        this.editing.tellPublished(
+          revisionId,
+          this.learning.callerName(request) ?? '',
+        );
+    }
+    this.editing.dropTexts(
+      (revisionId, block) => !!this.learning.textBlock(revisionId, block),
+    );
+  }
+
   /** Answers one call, or `undefined` when `endpoint` is not the backend's. */
   handle(endpoint: AnyEndpoint, request: FakeRequest): FakeReply | undefined {
+    const reply = this.answer(endpoint, request);
+    if (endpoint.method !== 'get') this.followTexts(endpoint, request);
+    if (endpoint.method !== 'get') this.editing.noticeChanges();
+    return reply;
+  }
+
+  private answer(
+    endpoint: AnyEndpoint,
+    request: FakeRequest,
+  ): FakeReply | undefined {
     if (endpoint === assessmentV1Endpoints.saveCourseExam)
       return this.saveCourseExam(request);
+    if (endpoint === assessmentV1Endpoints.saveDraftExam)
+      return this.learning.withAuthoring(request, this.saveDraftExam(request));
     const authoring = this.authoring;
     if (authoring.answers(endpoint)) {
       try {
@@ -494,7 +654,7 @@ export class FakeBackend {
     if (this.externalConnections.answers(endpoint)) {
       try {
         const user = this.caller(request);
-        // The server's rule: a Soạn cùng trợ lý role and the assistant function, read at each call.
+        // The server's rule: an instructor or admin with the assistant function, read at each call.
         const allowed =
           this.hasRole(user.userId, COURSE_JOB_ROLES) &&
           this.functionsOf(user.userId).some((f) => f.code === 'AI_ASSISTANT');
@@ -525,10 +685,10 @@ export class FakeBackend {
               params: {},
               query: {},
             }),
-          saveOutline: (courseId, revisionId, draft, aiGenerated) => {
-            const saved = this.handle(courseEndpoints.saveDraft, {
+          saveOutline: (courseId, revisionId, structure, aiGenerated) => {
+            const saved = this.handle(courseEndpoints.saveStructure, {
               ...request,
-              body: draft,
+              body: structure,
               params: {
                 courseId: String(courseId),
                 revisionId: String(revisionId),
@@ -591,6 +751,71 @@ export class FakeBackend {
   }
 
   // ---- mock-only endpoints: role CRUD, learning tabs, nav counts ----------------------------
+
+  /** One exam of a draft and its link, all or nothing: a refused link leaves no quiz behind. */
+  private saveDraftExam(request: FakeRequest): FakeReply {
+    const invalid = () => backendRefusal('validationFailed');
+    const parsed = DraftExamCommandSchema.safeParse(request.body);
+    if (!parsed.success) return invalid();
+    const {
+      lessonId,
+      quizId,
+      expectedQuizVersion,
+      replacedQuizId,
+      quiz,
+      pool,
+    } = parsed.data;
+    if (quiz.quizType !== (lessonId ? 'PRACTICE' : 'FINAL_EXAM'))
+      return invalid();
+    const undoQuiz = this.authoring.checkpointExamWrites();
+    const undoCourse = this.learning.checkpointCourseWrites();
+    let committed = false;
+    const call = (
+      endpoint: AnyEndpoint,
+      body: unknown,
+      params: FakeRequest['params'] = {},
+      query: FakeRequest['query'] = {},
+    ) => this.handle(endpoint, { ...request, body, params, query });
+    try {
+      const written = quizId
+        ? call(
+            assessmentV1Endpoints.updateQuiz,
+            quiz,
+            { id: String(quizId) },
+            { expectedVersion: String(expectedQuizVersion) },
+          )
+        : call(assessmentV1Endpoints.createQuiz, quiz);
+      const saved = QuizDetailV1Schema.safeParse(written?.body.data);
+      if (!saved.success) return written ?? invalid();
+      const pooled = call(
+        assessmentV1Endpoints.replacePool,
+        pool,
+        { id: String(saved.data.quiz.id) },
+        { expectedVersion: String(saved.data.quiz.rowVersion) },
+      );
+      const filled = QuizDetailV1Schema.safeParse(pooled?.body.data);
+      if (!filled.success) return pooled ?? invalid();
+      if (
+        filled.data.activePoolSize < quiz.questionCount ||
+        (quiz.selectionMode === 'FIXED' &&
+          pool.items.length !== quiz.questionCount)
+      )
+        return invalid();
+      const linked = this.learning.linkExam(
+        request,
+        lessonId,
+        replacedQuizId,
+        saved.data.quiz.id,
+      );
+      committed = linked.body.status === 'SUCCESS';
+      return linked;
+    } finally {
+      if (!committed) {
+        undoCourse();
+        undoQuiz();
+      }
+    }
+  }
 
   private saveCourseExam(request: FakeRequest): FakeReply {
     const parsed = CourseExamCommandSchema.safeParse(request.body);
@@ -732,8 +957,8 @@ export class FakeBackend {
     };
     try {
       const savedReply = call(
-        courseEndpoints.saveDraft,
-        rules.draft,
+        courseEndpoints.saveStructure,
+        rules.structure,
         courseParams,
       );
       if (!data(savedReply)) return savedReply;
@@ -757,18 +982,16 @@ export class FakeBackend {
           if (!data(created)) return created;
           ids.push((data(created) as { id: number }).id);
         }
-        const title = rules.draft.title?.trim();
-        const examReply = this.saveCourseExam({
+        const title = rules.structure.title?.trim();
+        const examReply = this.saveDraftExam({
           ...request,
-          params: {},
+          params: courseParams,
           query: {},
           body: {
-            courseId,
-            revisionId,
-            draft: {
-              ...rules.draft,
-              expectedVersion: saved.revision.rowVersion,
-            },
+            lessonId: null,
+            quizId: null,
+            expectedQuizVersion: null,
+            replacedQuizId: saved.finalQuizId ?? null,
             quiz: {
               courseId,
               title: title ? `Thi cuối khóa: ${title}` : 'Thi cuối khóa',
@@ -1259,13 +1482,7 @@ export class FakeBackend {
     const turn =
       lesson && label
         ? agentLessonEvents(lesson, label, parsed.data.skill === 'tom_tat_bai')
-        : parsed.data.skill === 'tao_khoa_hoc'
-          ? this.courseTurn(
-              user,
-              parsed.data.attachmentDocumentId,
-              conversation.conversationId,
-            )
-          : this.scriptedTurn(user, parsed.data.message, parsed.data.skill);
+        : this.scriptedTurn(user, parsed.data.message, parsed.data.skill);
     const turnId = this.book.record(
       user.userId,
       conversation.conversationId,
@@ -1303,55 +1520,6 @@ export class FakeBackend {
     if (folded.includes('loi ai')) return agentAiErrorEvents;
     if (folded.includes('khong co trong tai lieu')) return agentNotFoundEvents;
     return agentDocumentEvents;
-  }
-
-  /**
-   * The `tao_khoa_hoc` skill, as `start_course_drafting` answers it: a learner is told it is for
-   * instructors; without a file the user is asked to attach one; otherwise a session starts from the
-   * uploaded source for this conversation and the editor opens on it.
-   */
-  private courseTurn(
-    user: DbUser,
-    attachmentDocumentId: number | undefined,
-    conversationId: number,
-  ) {
-    const tool = 'start_course_drafting';
-    if (!this.hasRole(user.userId, COURSE_JOB_ROLES)) {
-      return agentToolReplyEvents(tool, AGENT_COURSE_FOR_INSTRUCTORS);
-    }
-    if (attachmentDocumentId === undefined) {
-      return agentToolReplyEvents(tool, AGENT_COURSE_ATTACH_FIRST);
-    }
-    const session = this.draftingSessions.startFromSource(
-      user.userId,
-      attachmentDocumentId,
-      {},
-      conversationId,
-    );
-    return session
-      ? agentCourseDraftingEvents(session.id)
-      : agentToolReplyEvents(tool, AGENT_COURSE_SOURCE_NOT_FOUND);
-  }
-
-  /** Posts each ready step of a chat-started session to its conversation; cards read the step live. */
-  private wireDraftingChat(): void {
-    this.draftingSessions.onStepReady = (owner, session, step) => {
-      if (session.conversationId === null) return;
-      const answer =
-        step.state === 'failed'
-          ? draftingFailedMessage(step.step, step.error)
-          : draftingStepMessage(step.step, step.notes);
-      this.book.recordDraftingStep(owner, session.conversationId, answer, {
-        sessionId: session.id,
-        step: step.step,
-      });
-    };
-    this.book.draftingCards = (owner, sessionId, step) => {
-      const found = this.draftingSessions.stepState(owner, sessionId, step);
-      return found
-        ? { sessionId, step: step as DraftingStepNumber, ...found }
-        : undefined;
-    };
   }
 
   /** "đổi chức danh … thành <giá trị>": a card, or the words the tool would give back. */

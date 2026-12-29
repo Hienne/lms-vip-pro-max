@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import type { FieldTree } from '@angular/forms/signals';
-import { Card, CardBody, Icon, LinkButton } from '@lms/ui';
+import { Alert, Card, CardBody, Icon, LinkButton } from '@lms/ui';
 import {
   draftChecks,
   draftTotals,
@@ -17,7 +17,7 @@ import { ShareUnits } from './components/share-units/share-units';
  */
 @Component({
   selector: 'app-course-review',
-  imports: [AssignRows, Card, CardBody, Icon, LinkButton, ShareUnits],
+  imports: [Alert, AssignRows, Card, CardBody, Icon, LinkButton, ShareUnits],
   templateUrl: './course-review.html',
   styleUrl: './course-review.scss',
 })
@@ -27,13 +27,15 @@ export class CourseReview {
 
   protected readonly store = inject(CourseEditorStore);
 
+  /** What would be published: the draft the server holds, not what the form has unsaved. */
+  protected readonly published = computed(
+    () => this.store.savedDraft$() ?? this.draft()().value(),
+  );
   protected readonly checks = computed(() =>
-    draftChecks(this.draft()().value(), this.store.quizzes$()),
+    draftChecks(this.published(), this.store.quizzes$()),
   );
   protected readonly ready = computed(() =>
     this.checks().every((check) => check.ok || check.optional),
   );
-  protected readonly totals = computed(() =>
-    draftTotals(this.draft()().value()),
-  );
+  protected readonly totals = computed(() => draftTotals(this.published()));
 }

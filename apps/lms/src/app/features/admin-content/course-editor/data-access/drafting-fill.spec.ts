@@ -35,7 +35,6 @@ const stepOne = (patch: Partial<BasicsProposal> = {}): DraftingStep => ({
   state: 'proposed',
   proposal: { ...proposal, ...patch },
   notes: [],
-  error: null,
   updateTime: '2026-11-17T09:00:00+07:00',
 });
 
@@ -171,7 +170,6 @@ describe('fillSteps', () => {
       state: 'manual',
       proposal: { code: 'KH-0042' },
       notes: [],
-      error: null,
       updateTime: '2026-11-17T09:00:00+07:00',
     };
     const patches = fillSteps(codeOnly);
@@ -221,7 +219,6 @@ describe('fillSteps', () => {
       proposal: outline,
       lessonNotes: null,
       notes: [],
-      error: null,
       updateTime: '2026-11-17T09:05:00+07:00',
     };
 
@@ -323,7 +320,6 @@ describe('fillSteps', () => {
       state: 'proposed',
       proposal: { ...rules, ...patch },
       notes: [],
-      error: null,
       updateTime: '2026-11-17T09:10:00+07:00',
     });
     const rulesFrames = (step: DraftingStep): DraftRulesValue[] => {
@@ -395,7 +391,6 @@ describe('fillSteps', () => {
         publishBlockers: ['2 bài chưa có nội dung'],
       },
       notes: [],
-      error: null,
       updateTime: '2026-11-17T09:20:00+07:00',
     };
 

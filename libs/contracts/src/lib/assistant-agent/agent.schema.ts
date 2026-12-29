@@ -13,8 +13,6 @@ export const AgentSkillSchema = z.enum([
   /** Only with a lesson `context`: the server ignores it elsewhere. */
   'tom_tat_bai',
   'tro_chuyen',
-  /** Only for instructors and admins, with a file attached in the composer. */
-  'tao_khoa_hoc',
 ]);
 export type AgentSkill = z.infer<typeof AgentSkillSchema>;
 
@@ -37,8 +35,6 @@ export const AgentCommandSchema = z.object({
   skill: AgentSkillSchema.optional(),
   /** The lesson being studied; sent with every question of a conversation opened from it. */
   context: LessonContextSchema.optional(),
-  /** A personal document the user just uploaded, for `tao_khoa_hoc`; the server checks it is theirs. */
-  attachmentDocumentId: z.number().int().positive().optional(),
 });
 export type AgentCommand = z.infer<typeof AgentCommandSchema>;
 

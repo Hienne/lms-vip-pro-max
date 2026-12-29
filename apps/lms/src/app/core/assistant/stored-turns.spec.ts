@@ -66,26 +66,17 @@ describe('turnFromStored: the card outcome after a reload', () => {
   });
 });
 
-describe('turnFromStored: a drafting step message', () => {
-  it('keeps the card with the step state the server read now', () => {
-    const card = { sessionId: 7, step: 2, state: 'confirmed', courseId: 40 };
-    const stored = {
+describe('turnFromStored: a step message of the retired in-house drafting', () => {
+  it('keeps its text, with no question', () => {
+    const turn = turnFromStored({
       ...turnWith('pending', null),
       question: '',
+      answer: 'Bước 2 · Dàn ý: mình đã điền dàn ý.',
       action: null,
       actionId: null,
-      draftingCard: card,
-    } as StoredTurn;
-
-    const turn = turnFromStored(stored);
+    } as StoredTurn);
 
     expect(turn.question).toBe('');
-    expect(turn.reply.draftingCard).toEqual(card);
-  });
-
-  it('has no card on any other turn', () => {
-    expect(
-      turnFromStored(turnWith('pending', null)).reply.draftingCard,
-    ).toBeNull();
+    expect(turn.reply.text).toContain('Bước 2 · Dàn ý');
   });
 });

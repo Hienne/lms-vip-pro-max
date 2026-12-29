@@ -236,6 +236,8 @@ export class CoursesStore {
 
   /** The row menu: what the course's state allows. */
   menuFor(row: CourseRow): readonly MenuEntry<CourseAction>[] {
+    // Somebody invited writes the content; the server refuses them everything below.
+    if (row.card.invited) return [];
     const lifecycle = row.card.lifecycleStatus?.toLowerCase();
     return [
       { kind: 'item', value: 'copy', label: 'Sao chép khóa học', icon: 'copy' },

@@ -6,12 +6,10 @@ import {
   ConfirmBasicsCommandSchema,
   ConfirmOutlineCommandSchema,
   ConfirmRulesCommandSchema,
-  DraftingCardSchema,
   DraftingSessionSchema,
   DraftingStepSchema,
   OutlineProposalSchema,
   RulesProposalSchema,
-  StartDraftingFieldsSchema,
 } from './drafting-session.schema';
 
 const time = '2026-11-17T09:00:00+07:00';
@@ -75,7 +73,6 @@ const step = (n: number, proposal: unknown, state = 'proposed') => ({
   state,
   proposal,
   notes: [],
-  error: null,
   updateTime: time,
 });
 
@@ -85,14 +82,10 @@ const session = (steps: unknown[]) => ({
   currentStep: Math.max(1, steps.length),
   courseId: null,
   revisionId: null,
-  conversationId: null,
-  source: { documentId: 40, fileName: 'quy-trinh.pdf', status: 'ready' },
-  error: null,
   steps,
   createTime: time,
   updateTime: time,
-  proposer: 'assistant',
-  sourceName: null,
+  sourceName: 'quy-trinh.pdf',
 });
 
 describe('drafting proposals', () => {
@@ -175,15 +168,10 @@ describe('DraftingStepSchema', () => {
     expect(DraftingStepSchema.safeParse(step(5, null)).success).toBe(false);
   });
 
-  it('has no proposal while proposing and an error when failed', () => {
+  it('has no proposal while proposing, and refuses a state it does not know', () => {
     expect(
       DraftingStepSchema.parse(step(1, null, 'proposing')).proposal,
     ).toBeNull();
-    const failed = DraftingStepSchema.parse({
-      ...step(1, null, 'failed'),
-      error: 'Không đọc được tài liệu nguồn.',
-    });
-    expect(failed.error).toBe('Không đọc được tài liệu nguồn.');
     expect(DraftingStepSchema.safeParse(step(1, null, 'running')).success).toBe(
       false,
     );
@@ -215,7 +203,6 @@ describe('DraftingSessionSchema', () => {
       ]),
       courseId: 501,
       revisionId: 601,
-      conversationId: 7,
     });
     expect(parsed.steps.map((item) => item.state)).toEqual([
       'confirmed',
@@ -225,10 +212,7 @@ describe('DraftingSessionSchema', () => {
     ]);
   });
 
-  it('reads a session without a source and refuses an unknown status', () => {
-    expect(
-      DraftingSessionSchema.parse({ ...session([]), source: null }).source,
-    ).toBeNull();
+  it('refuses an unknown status or step', () => {
     expect(
       DraftingSessionSchema.safeParse({ ...session([]), status: 'running' })
         .success,
@@ -239,19 +223,26 @@ describe('DraftingSessionSchema', () => {
     ).toBe(false);
   });
 
-  it('reads a Trợ lý ngoài session: no source, the document named, waiting on step 1', () => {
-    const parsed = DraftingSessionSchema.parse({
-      ...session([{ ...step(1, null, 'proposing') }]),
-      source: null,
-      proposer: 'external',
-      sourceName: 'quy-trinh-doi-soat.pdf',
-    });
-    expect(parsed.proposer).toBe('external');
-    expect(parsed.sourceName).toBe('quy-trinh-doi-soat.pdf');
+  it('reads a session waiting on step 1, with or without the name of its document', () => {
+    const waiting = session([step(1, null, 'proposing')]);
+    expect(DraftingSessionSchema.parse(waiting).sourceName).toBe(
+      'quy-trinh.pdf',
+    );
     expect(
-      DraftingSessionSchema.safeParse({ ...session([]), proposer: 'claude' })
-        .success,
-    ).toBe(false);
+      DraftingSessionSchema.parse({ ...waiting, sourceName: null }).sourceName,
+    ).toBeNull();
+  });
+
+  it('ignores the fields the server still sends for pages of an earlier release', () => {
+    const parsed = DraftingSessionSchema.parse({
+      ...session([{ ...step(1, basics), error: null }]),
+      proposer: 'external',
+      conversationId: null,
+      source: null,
+      error: null,
+    });
+    expect(parsed).not.toHaveProperty('proposer');
+    expect(parsed.steps[0].proposal).toEqual(basics);
   });
 });
 
@@ -264,55 +255,32 @@ describe('drafting commands', () => {
     ).not.toThrow();
   });
 
-  it('confirms step 2 with a draft and step 3 with a competency and kept questions', () => {
-    const draft = {
-      expectedVersion: 0,
+  it('confirms step 2 with a structure and step 3 with a competency and kept questions', () => {
+    const structure = {
+      expectedStructureVersion: 0,
       defaultRequirement: 'mandatory',
       objectives: [],
       chapters: [],
+      deletedLessons: [],
     };
-    expect(() => ConfirmOutlineCommandSchema.parse({ draft })).not.toThrow();
+    expect(() =>
+      ConfirmOutlineCommandSchema.parse({ structure }),
+    ).not.toThrow();
     expect(() =>
       ConfirmRulesCommandSchema.parse({
-        draft,
+        structure,
         competencyId: 4,
         questions: [question],
       }),
     ).not.toThrow();
     expect(
-      ConfirmRulesCommandSchema.safeParse({ draft, questions: [] }).success,
+      ConfirmRulesCommandSchema.safeParse({ structure, questions: [] }).success,
     ).toBe(false);
-  });
-
-  it('takes start fields in the course level values', () => {
-    expect(StartDraftingFieldsSchema.parse({ level: 'advanced' }).level).toBe(
-      'advanced',
-    );
-    expect(
-      StartDraftingFieldsSchema.safeParse({ level: 'ADVANCED' }).success,
-    ).toBe(false);
-  });
-
-  it('reads a chat card', () => {
-    expect(
-      DraftingCardSchema.parse({
-        sessionId: 12,
-        step: 2,
-        state: 'proposed',
-        courseId: 501,
-      }).step,
-    ).toBe(2);
   });
 });
 
 describe('draftingSessionEndpoints', () => {
   it('builds the pinned paths under drafting-sessions', () => {
-    expect(draftingSessionEndpoints.start.path).toBe(
-      '/api/v1/assistant/drafting-sessions',
-    );
-    expect(draftingSessionEndpoints.uploadSource.path).toBe(
-      '/api/v1/assistant/drafting-sessions/sources',
-    );
     expect(toUrl(draftingSessionEndpoints.get, { sessionId: 12 })).toBe(
       '/api/v1/assistant/drafting-sessions/12',
     );
@@ -325,9 +293,6 @@ describe('draftingSessionEndpoints', () => {
     expect(
       toUrl(draftingSessionEndpoints.proposeAgain, { sessionId: 12, step: 2 }),
     ).toBe('/api/v1/assistant/drafting-sessions/12/steps/2/propose-again');
-    expect(
-      toUrl(draftingSessionEndpoints.manual, { sessionId: 12, step: 1 }),
-    ).toBe('/api/v1/assistant/drafting-sessions/12/steps/1/manual');
     expect(toUrl(draftingSessionEndpoints.stop, { sessionId: 12 })).toBe(
       '/api/v1/assistant/drafting-sessions/12/stop',
     );
@@ -337,8 +302,6 @@ describe('draftingSessionEndpoints', () => {
     for (const endpoint of Object.values(draftingSessionEndpoints)) {
       expect(endpoint.served, endpoint.path).toBeUndefined();
     }
-    expect(draftingSessionEndpoints.start.encoding).toBe('multipart');
-    expect(draftingSessionEndpoints.uploadSource.encoding).toBe('multipart');
   });
 
   it('answers a course without a session with null', () => {

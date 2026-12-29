@@ -25,10 +25,7 @@ import {
   type FakeReply,
 } from '@lms/mocks';
 import { of } from 'rxjs';
-import {
-  CourseDraftingStore,
-  DRAFTING_POLL_INTERVAL_MS,
-} from '../../../core/course-drafting/course-drafting.store';
+import { DRAFTING_POLL_INTERVAL_MS } from '../../../core/course-drafting/course-drafting.store';
 import { setUpAdminScreen } from '../../../core/dev/mock-api/admin-screen.testing';
 import { MockBackend } from '../../../core/dev/mock-api/mock-api.interceptor';
 import { ReplyGate } from '../../../core/dev/mock-api/mock-backend.testing';
@@ -44,7 +41,7 @@ const ok = (data: unknown): FakeReply => ({
   body: envelopeOk(data),
 });
 
-/** Session 1 with step 1 still being worked on by the server. */
+/** Session 1 waiting for the Trợ lý ngoài's proposal of step 1. */
 const proposing = (): DraftingSession => ({
   ...draftingSessionFixture(1),
   steps: [draftingStepFixture(1, 'proposing')],
@@ -115,7 +112,7 @@ describe('CourseEditor following a drafting session', () => {
     await advance(0);
   };
 
-  /** The server finishes the proposal; the page sees it at its next look. */
+  /** The Trợ lý ngoài sends its proposal; the page sees it at its next look. */
   const propose = async () => {
     session = draftingSessionFixture(1);
     await advance(DRAFTING_POLL_INTERVAL_MS);
@@ -136,14 +133,14 @@ describe('CourseEditor following a drafting session', () => {
   const marked = () =>
     Array.from(screen.el.querySelectorAll('.course-info__suggested')).length;
 
-  it('reads the session in the URL and locks step 1 while the assistant works', async () => {
+  it('reads the session in the URL and locks step 1 while it waits for the Trợ lý ngoài', async () => {
     await open();
 
     expect(screen.callsTo(draftingSessionEndpoints.get)).toBe(1);
     expect(screen.lastCall(draftingSessionEndpoints.get)).toMatchObject({
       params: { sessionId: '1' },
     });
-    expect(screen.text()).toContain('Trợ lý đang soạn…');
+    expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
     expect(screen.button('Dừng')).toBeDefined();
     expect(fieldset().disabled).toBe(true);
     expect((screen.button('Lưu nháp') as HTMLButtonElement).disabled).toBe(
@@ -177,7 +174,7 @@ describe('CourseEditor following a drafting session', () => {
     expect(objectives()).toHaveLength(1);
     expect(objectives()[0].value).toBe(basicsProposalFixture.objectives[0]);
     expect(fieldset().disabled).toBe(true);
-    expect(screen.text()).toContain('Trợ lý đang soạn…');
+    expect(screen.text()).toContain('Đang điền đề xuất…');
 
     await advance(DRAFTING_FIELD_DELAY_MS);
     expect(objectives()).toHaveLength(2);
@@ -186,16 +183,18 @@ describe('CourseEditor following a drafting session', () => {
       basicsProposalFixture.summary,
     );
     expect(fieldset().disabled).toBe(false);
-    expect(screen.text()).not.toContain('Trợ lý đang soạn…');
+    expect(screen.text()).not.toContain('Đang điền đề xuất…');
   });
 
-  it('marks what the assistant wrote "AI đề xuất" until the author edits it', async () => {
+  it('marks what the Trợ lý ngoài proposed until the author edits it', async () => {
     await open();
     await propose();
     await advance(DRAFTING_FIELD_DELAY_MS * PATCHES);
 
-    expect(box('Tên khóa học').textContent).toContain('AI đề xuất');
-    expect(box('Mã khóa học').textContent).toContain('AI đề xuất');
+    expect(box('Tên khóa học').textContent).toContain(
+      'Đề xuất từ Trợ lý ngoài',
+    );
+    expect(box('Mã khóa học').textContent).toContain('Đề xuất từ Trợ lý ngoài');
     const before = marked();
 
     const title = screen.field('Tên khóa học') as HTMLInputElement;
@@ -203,8 +202,10 @@ describe('CourseEditor following a drafting session', () => {
     title.dispatchEvent(new Event('input', { bubbles: true }));
     await advance(0);
 
-    expect(box('Tên khóa học').textContent).not.toContain('AI đề xuất');
-    expect(box('Mã khóa học').textContent).toContain('AI đề xuất');
+    expect(box('Tên khóa học').textContent).not.toContain(
+      'Đề xuất từ Trợ lý ngoài',
+    );
+    expect(box('Mã khóa học').textContent).toContain('Đề xuất từ Trợ lý ngoài');
     expect(marked()).toBe(before - 1);
   });
 
@@ -217,16 +218,18 @@ describe('CourseEditor following a drafting session', () => {
     expect(box('Phân hệ nghiệp vụ').textContent).toContain(
       'Trợ lý chưa chọn được phân hệ',
     );
-    expect(box('Phân hệ nghiệp vụ').textContent).not.toContain('AI đề xuất');
+    expect(box('Phân hệ nghiệp vụ').textContent).not.toContain(
+      'Đề xuất từ Trợ lý ngoài',
+    );
   });
 
-  it('"Dừng" while the server works stops it, and nothing is written afterwards', async () => {
+  it('"Dừng" while the step waits stops it, and nothing is written afterwards', async () => {
     await open();
 
     await tap(screen.button('Dừng'));
     expect(screen.callsTo(draftingSessionEndpoints.stop)).toBe(1);
     expect(fieldset().disabled).toBe(false);
-    expect(screen.text()).not.toContain('Trợ lý đang soạn…');
+    expect(screen.text()).not.toContain('Đang chờ Trợ lý ngoài đề xuất');
 
     await propose();
     await advance(DRAFTING_FIELD_DELAY_MS * PATCHES);
@@ -268,7 +271,7 @@ describe('CourseEditor following a drafting session', () => {
     await open('/admin/courses/new');
 
     expect(screen.callsTo(draftingSessionEndpoints.get)).toBe(0);
-    expect(screen.text()).not.toContain('Trợ lý đang soạn…');
+    expect(screen.text()).not.toContain('Đang chờ Trợ lý ngoài đề xuất');
     expect(fieldset().disabled).toBe(false);
   });
 });
@@ -393,14 +396,14 @@ describe('CourseEditor confirming a drafting step', () => {
   });
 
   /**
-   * The server's step 2 confirm: the draft is saved through the course's own save, the step is
+   * The server's step 2 confirm: the structure is saved through the course's own save, the step is
    * confirmed and step 3 is queued.
    */
   const confirmOutline = (request: unknown): FakeReply => {
-    const { draft } = (request as { body: ConfirmOutlineCommand }).body;
-    const saved = original(courseEndpoints.saveDraft, {
+    const { structure } = (request as { body: ConfirmOutlineCommand }).body;
+    const saved = original(courseEndpoints.saveStructure, {
       ...(request as object),
-      body: draft,
+      body: structure,
       params: {
         courseId: String(session.courseId),
         revisionId: String(session.revisionId),
@@ -447,10 +450,10 @@ describe('CourseEditor confirming a drafting step', () => {
    * step 4 queued. Questions and the exam are the server's (corebanking-academy `confirmRules`).
    */
   const confirmRules = (request: unknown): FakeReply => {
-    const { draft } = (request as { body: ConfirmRulesCommand }).body;
-    const saved = original(courseEndpoints.saveDraft, {
+    const { structure } = (request as { body: ConfirmRulesCommand }).body;
+    const saved = original(courseEndpoints.saveStructure, {
       ...(request as object),
-      body: draft,
+      body: structure,
       params: {
         courseId: String(session.courseId),
         revisionId: String(session.revisionId),
@@ -576,11 +579,11 @@ describe('CourseEditor confirming a drafting step', () => {
     await advance(0);
   };
 
-  it('keeps "Đã chốt" disabled, saying why, until the step is written', async () => {
+  it('offers "Đã chốt" once a proposal comes, disabled until the step is written', async () => {
     await open();
 
-    expect(confirmButton()?.disabled).toBe(true);
-    expect(screen.text()).toContain('Bạn sửa được khi trợ lý điền xong');
+    expect(confirmButton()).toBeUndefined();
+    expect(screen.text()).toContain('bạn sửa được khi điền xong');
 
     session = draftingSessionFixture(1);
     await advance(DRAFTING_POLL_INTERVAL_MS);
@@ -629,9 +632,9 @@ describe('CourseEditor confirming a drafting step', () => {
     expect(session.courseId).not.toBeNull();
     expect(screen.url()).toBe(`/admin/courses/${session.courseId}/edit?step=1`);
     expect(legend()).toContain('Nội dung khóa học');
-    // Step 2 is being proposed: its "Đã chốt" waits for the outline.
-    expect(screen.text()).toContain('Trợ lý đang soạn…');
-    expect(confirmButton()?.disabled).toBe(true);
+    // Step 2 waits for the outline: there is nothing to confirm yet.
+    expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
+    expect(confirmButton()).toBeUndefined();
     expect(screen.page<CourseEditor>().hasUnsavedChanges()).toBe(false);
   });
 
@@ -717,10 +720,10 @@ describe('CourseEditor confirming a drafting step', () => {
     await advance(0);
     await press(screen.button('Lưu nháp'));
 
-    expect(screen.callsTo(courseEndpoints.saveDraft)).toBe(1);
+    expect(screen.callsTo(courseEndpoints.saveStructure)).toBe(1);
     expect(
       (
-        screen.lastCall(courseEndpoints.saveDraft) as {
+        screen.lastCall(courseEndpoints.saveStructure) as {
           body: { title: string };
         }
       ).body.title,
@@ -732,7 +735,7 @@ describe('CourseEditor confirming a drafting step', () => {
     await open('/admin/courses/1/edit', draftingSessionEndpoints.forCourse);
 
     expect(screen.callsTo(draftingSessionEndpoints.get)).toBe(0);
-    expect(screen.text()).not.toContain('Trợ lý đang soạn…');
+    expect(screen.text()).not.toContain('Đang chờ Trợ lý ngoài đề xuất');
     expect(confirmButton()).toBeUndefined();
   });
 
@@ -763,7 +766,7 @@ describe('CourseEditor confirming a drafting step', () => {
     it("writes the chapters and lessons one at a time, locked, with each lesson's line and source", async () => {
       await openDraftAtStepTwo();
       expect(legend()).toContain('Nội dung khóa học');
-      expect(screen.text()).toContain('Trợ lý đang soạn…');
+      expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
 
       await proposeOutline();
       expect(fieldset().disabled).toBe(true);
@@ -784,7 +787,7 @@ describe('CourseEditor confirming a drafting step', () => {
       expect(screen.text()).toContain(
         `${proposed[0].description} · Nguồn: ${proposed[0].sourceSection}`,
       );
-      expect(screen.text()).toContain('AI đề xuất');
+      expect(screen.text()).toContain('Đề xuất từ Trợ lý ngoài');
       // Lessons are empty: publishing will ask for content, confirming does not.
       expect(screen.text()).toContain('Thiếu nội dung');
       expect(screen.text()).toContain(
@@ -807,17 +810,16 @@ describe('CourseEditor confirming a drafting step', () => {
       };
       expect(sent.params).toMatchObject({ step: '2' });
       expect(
-        sent.body.draft.chapters.map((chapter) => ({
+        sent.body.structure.chapters.map((chapter) => ({
           title: chapter.title,
-          lessons: chapter.lessons.map((lesson) => [
-            lesson.title,
-            lesson.blocks.length,
-          ]),
+          lessons: chapter.lessons.map((lesson) =>
+            'lessonId' in lesson ? lesson.lessonId : lesson.title,
+          ),
         })),
       ).toEqual(
         outlineProposalFixture.chapters.map((chapter) => ({
           title: chapter.title,
-          lessons: chapter.lessons.map((lesson) => [lesson.title, 0]),
+          lessons: chapter.lessons.map((lesson) => lesson.title),
         })),
       );
       expect(legend()).toContain('Bài kiểm tra & điều kiện');
@@ -827,7 +829,7 @@ describe('CourseEditor confirming a drafting step', () => {
       // Back on the outline: saved, no longer a proposal, the lines still shown.
       await press(screen.button('Nội dung khóa học'));
       expect(lessonTitles()).toHaveLength(4);
-      expect(screen.text()).not.toContain('AI đề xuất');
+      expect(screen.text()).not.toContain('Đề xuất từ Trợ lý ngoài');
       expect(screen.text()).toContain(
         outlineProposalFixture.chapters[0].lessons[0].description,
       );
@@ -880,7 +882,7 @@ describe('CourseEditor confirming a drafting step', () => {
       expect(screen.text()).toContain(
         `Nguồn: ${rules.questions[1].sourceSection}`,
       );
-      expect(screen.text()).toContain('AI đề xuất');
+      expect(screen.text()).toContain('Đề xuất từ Trợ lý ngoài');
       expect(
         screen.el.querySelector<HTMLSelectElement>('.drafting-questions select')
           ?.value,
@@ -937,7 +939,7 @@ describe('CourseEditor confirming a drafting step', () => {
       };
       expect(sent.params).toMatchObject({ step: '3' });
       expect(sent.body.competencyId).toBe(1);
-      expect(sent.body.draft.rewardPoints).toBe(rules.rewardPoints);
+      expect(sent.body.structure.rewardPoints).toBe(rules.rewardPoints);
       expect(sent.body.questions).toEqual([
         {
           ...rules.questions[0],
@@ -1048,7 +1050,7 @@ describe('CourseEditor confirming a drafting step', () => {
 
       expect(screen.text()).toContain(audience.targets[0].label);
       expect(screen.text()).toContain('Xuất bản và giao khóa học');
-      // The page's own pre-publish check says what the chat lists: the empty lesson.
+      // The page's own pre-publish check says what the proposal lists: the empty lesson.
       expect(screen.text()).toContain(
         'Mọi bài học có nội dung, đủ tệp hoặc đã chọn bài kiểm tra',
       );
@@ -1056,7 +1058,7 @@ describe('CourseEditor confirming a drafting step', () => {
       expect(confirmButton()?.disabled).toBe(false);
     });
 
-    it('marks each assign row the assistant wrote "AI đề xuất" until the step is confirmed', async () => {
+    it('marks each assign row the assistant wrote "Đề xuất từ Trợ lý ngoài" until the step is confirmed', async () => {
       await atStepFourFilled();
       const marks = () =>
         screen.el.querySelectorAll('.assign-rows__row app-suggested-mark')
@@ -1083,7 +1085,7 @@ describe('CourseEditor confirming a drafting step', () => {
       );
     });
 
-    it('lists in the chat what the page pre-publish check fails on', async () => {
+    it('lists in the proposal what the page pre-publish check fails on', async () => {
       await atStepFourFilled();
       const template = screen.calls.mock.calls
         .map(([, request]) => request as { token?: string | null })
@@ -1106,38 +1108,18 @@ describe('CourseEditor confirming a drafting step', () => {
       ]);
     });
 
-    it('"Đã chốt" on the chat card opens the step first when the page shows another, then confirms it', async () => {
+    it('proposes no step again that was confirmed before', async () => {
       await atStepFourFilled();
-      const drafting = TestBed.inject(CourseDraftingStore);
-      const card = {
-        sessionId: session.id,
-        step: 4 as const,
-        state: 'proposed' as const,
-        courseId,
-      };
+
       await press(screen.button('Thông tin cơ bản'));
+
       expect(legend()).toContain('Thông tin cơ bản');
-      // A step confirmed before: edited and saved with "Lưu nháp", not proposed again.
       expect(screen.button('Đề xuất lại')).toBeUndefined();
-
-      drafting.confirmFromChat(card);
-      await advance(0);
-      await advance(0);
-
-      expect(legend()).toContain('Đối tượng');
-      expect(screen.callsTo(draftingSessionEndpoints.confirm)).toBe(0);
-
-      drafting.confirmFromChat(card);
-      await advance(0);
-      await advance(0);
-      expect(screen.lastCall(draftingSessionEndpoints.confirm)).toMatchObject({
-        params: { step: '4' },
-      });
     });
 
     it('"Đã chốt" ends the flow without assigning, sharing or publishing', async () => {
       await atStepFourFilled();
-      const saves = screen.callsTo(courseEndpoints.saveDraft);
+      const saves = screen.callsTo(courseEndpoints.saveStructure);
 
       await press(confirmButton());
 
@@ -1148,7 +1130,7 @@ describe('CourseEditor confirming a drafting step', () => {
       expect(sent.params).toMatchObject({ step: '4' });
       expect(sent.body).toEqual({});
       expect(screen.callsTo(courseEndpoints.publish)).toBe(0);
-      expect(screen.callsTo(courseEndpoints.saveDraft)).toBe(saves);
+      expect(screen.callsTo(courseEndpoints.saveStructure)).toBe(saves);
       expect(confirmButton()).toBeUndefined();
       // The rows stay on the page for the author's own "Xuất bản".
       expect(screen.text()).toContain(audience.targets[0].label);
@@ -1171,14 +1153,12 @@ describe('CourseEditor confirming a drafting step', () => {
   });
 });
 
-describe('CourseEditor proposing a step again, stopping and failed steps', () => {
+describe('CourseEditor proposing a step again and stopping', () => {
   const screen = setUpAdminScreen([
     { provide: Sha256Hasher, useValue: new FakeHasher() },
   ]);
-  const FAILURE = 'Không đọc được tài liệu nguồn. Hãy thử lại hoặc tự điền.';
 
   let session: DraftingSession;
-  let polls = 0;
 
   const original = (endpoint: unknown, request: unknown): FakeReply =>
     MockBackend.prototype.handle.call(
@@ -1193,27 +1173,12 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
 
   beforeEach(() => {
     session = proposing();
-    polls = 0;
     screen.calls.mockImplementation((endpoint, request) => {
-      if (endpoint === draftingSessionEndpoints.get) {
-        polls++;
-        return ok(session);
-      }
+      if (endpoint === draftingSessionEndpoints.get) return ok(session);
       if (endpoint === draftingSessionEndpoints.proposeAgain) {
         session = {
           ...session,
-          status: 'active',
-          error: null,
-          steps: [stepOne({ state: 'proposing', proposal: null, error: null })],
-        };
-        return ok(session);
-      }
-      if (endpoint === draftingSessionEndpoints.manual) {
-        session = {
-          ...session,
-          status: 'manual',
-          error: null,
-          steps: [stepOne({ state: 'manual', error: null })],
+          steps: [stepOne({ state: 'proposing', proposal: null })],
         };
         return ok(session);
       }
@@ -1270,15 +1235,6 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
     await advance(DRAFTING_FIELD_DELAY_MS * PATCHES);
   };
 
-  const failed = (): DraftingSession => ({
-    ...draftingSessionFixture(1),
-    status: 'failed',
-    error: FAILURE,
-    steps: [
-      { ...draftingStepFixture(1, 'failed'), proposal: null, error: FAILURE },
-    ],
-  });
-
   const fieldset = () =>
     screen.el.querySelector<HTMLFieldSetElement>(
       'fieldset.course-editor__body',
@@ -1296,9 +1252,9 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
     await typeTitle('Tên do tác giả sửa');
 
     await tap(screen.button('Đề xuất lại'));
-    expect(screen.text(screen.alertDialog()!)).toContain(
-      'Các bước khác giữ nguyên',
-    );
+    const asked = screen.text(screen.alertDialog()!);
+    expect(asked).toContain('Hãy nhắn Trợ lý ngoài');
+    expect(asked).toContain('Các bước khác giữ nguyên');
     await tap(screen.button('Hủy', screen.alertDialog()!));
     expect(screen.callsTo(draftingSessionEndpoints.proposeAgain)).toBe(0);
     expect(screen.field('Tên khóa học').value).toBe('Tên do tác giả sửa');
@@ -1309,7 +1265,7 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
     expect(
       screen.lastCall(draftingSessionEndpoints.proposeAgain),
     ).toMatchObject({ params: { sessionId: '1', step: '1' } });
-    expect(screen.text()).toContain('Trợ lý đang soạn…');
+    expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
     expect(fieldset().disabled).toBe(true);
     expect(screen.field('Tên khóa học').value).toBe('Tên do tác giả sửa');
 
@@ -1320,114 +1276,21 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
     expect(screen.button('Đã chốt')).toBeDefined();
   });
 
-  describe('a session a Trợ lý ngoài drives', () => {
-    const external = (from: DraftingSession): DraftingSession => ({
-      ...from,
-      source: null,
-      proposer: 'external',
-      sourceName: 'quy-trinh-doi-soat.pdf',
-    });
-
-    /** The Trợ lý ngoài sends step 1's proposal; the page writes every field of it. */
-    const externalProposed = async (time = '') => {
-      session = external({
-        ...draftingSessionFixture(1),
-        steps: [
-          {
-            ...draftingStepFixture(1, 'proposed'),
-            updateTime: time || draftingStepFixture(1).updateTime,
-          } as DraftingStep,
-        ],
-      });
-      await advance(DRAFTING_POLL_INTERVAL_MS);
-      await advance(DRAFTING_FIELD_DELAY_MS * PATCHES);
-    };
-
-    beforeEach(() => (session = external(proposing())));
-
-    it('waits for the Trợ lý ngoài on step 1, then fills its proposal marked as its own', async () => {
-      await open();
-
-      expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
-      expect(screen.text()).not.toContain('Trợ lý đang soạn…');
-      expect(fieldset().disabled).toBe(true);
-      expect(screen.button('Dừng')).toBeDefined();
-
-      // Reading the session again brings nothing until the Trợ lý ngoài proposes.
-      await advance(DRAFTING_POLL_INTERVAL_MS * 3);
-      expect(screen.field('Tên khóa học').value).toBe('');
-
-      await externalProposed();
-      expect(screen.field('Tên khóa học').value).toBe(
-        basicsProposalFixture.title,
-      );
-      expect(fieldset().disabled).toBe(false);
-      expect(screen.text()).not.toContain('Đang chờ Trợ lý ngoài đề xuất');
-      expect(screen.text()).toContain('Đề xuất từ Trợ lý ngoài');
-      expect(screen.text()).not.toContain('AI đề xuất');
-      expect(screen.button('Đã chốt')).toBeDefined();
-    });
-
-    it('"Đề xuất lại" says to ask the Trợ lý ngoài again and goes back to waiting', async () => {
-      await open();
-      await externalProposed();
-
-      await tap(screen.button('Đề xuất lại'));
-      expect(screen.text(screen.alertDialog()!)).toContain(
-        'Hãy nhắn Trợ lý ngoài',
-      );
-      await tap(screen.button('Đề xuất lại', screen.alertDialog()!));
-
-      expect(screen.callsTo(draftingSessionEndpoints.proposeAgain)).toBe(1);
-      expect(screen.text()).toContain('Đang chờ Trợ lý ngoài đề xuất');
-      expect(fieldset().disabled).toBe(true);
-
-      await externalProposed('2026-11-18T09:00:00+07:00');
-      expect(fieldset().disabled).toBe(false);
-    });
-  });
-
-  it('a failed step shows its error with "Thử lại", which proposes only that step again', async () => {
-    session = failed();
+  it('names the document and stays waiting, however often the session is read, until a proposal comes', async () => {
     await open();
 
-    expect(screen.text()).toContain('Trợ lý không soạn được bước này');
-    expect(screen.text()).toContain(FAILURE);
-    expect(screen.button('Tự điền')).toBeDefined();
-    expect(screen.button('Đã chốt')).toBeUndefined();
-
-    await tap(screen.button('Thử lại'));
-
-    expect(screen.alertDialog()).toBeNull();
-    expect(
-      screen.lastCall(draftingSessionEndpoints.proposeAgain),
-    ).toMatchObject({ params: { sessionId: '1', step: '1' } });
-    expect(screen.text()).toContain('Trợ lý đang soạn…');
-    expect(screen.text()).not.toContain(FAILURE);
+    expect(screen.text()).toContain('tài liệu “quy-trinh-doi-soat.pdf”');
+    await advance(DRAFTING_POLL_INTERVAL_MS * 3);
+    expect(screen.field('Tên khóa học').value).toBe('');
+    expect(fieldset().disabled).toBe(true);
 
     await proposed();
     expect(screen.field('Tên khóa học').value).toBe(
       basicsProposalFixture.title,
     );
-  });
-
-  it('"Tự điền" ends the assistant\'s part: the step is the author\'s and nothing more is asked or written', async () => {
-    session = failed();
-    await open();
-
-    await tap(screen.button('Tự điền'));
-
-    expect(screen.lastCall(draftingSessionEndpoints.manual)).toMatchObject({
-      params: { sessionId: '1', step: '1' },
-    });
-    expect(screen.text()).not.toContain('Trợ lý không soạn được bước này');
-    expect(screen.button('Đã chốt')).toBeUndefined();
-    expect(screen.button('Đề xuất lại')).toBeUndefined();
     expect(fieldset().disabled).toBe(false);
-    const asked = polls;
-    await advance(DRAFTING_POLL_INTERVAL_MS * 3);
-    expect(polls).toBe(asked);
-    expect(screen.field('Tên khóa học').value).toBe('');
+    expect(screen.text()).toContain('Đề xuất từ Trợ lý ngoài');
+    expect(screen.button('Đã chốt')).toBeDefined();
   });
 
   it('"Dừng" after "Đề xuất lại" stops the server and keeps what the step already held', async () => {
@@ -1441,7 +1304,7 @@ describe('CourseEditor proposing a step again, stopping and failed steps', () =>
     expect(screen.lastCall(draftingSessionEndpoints.stop)).toMatchObject({
       params: { sessionId: '1' },
     });
-    expect(screen.text()).not.toContain('Trợ lý đang soạn…');
+    expect(screen.text()).not.toContain('Đang chờ Trợ lý ngoài đề xuất');
     expect(fieldset().disabled).toBe(false);
     expect(screen.field('Tên khóa học').value).toBe(
       basicsProposalFixture.title,

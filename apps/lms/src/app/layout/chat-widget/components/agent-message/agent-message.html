@@ -38,12 +38,6 @@
     (confirmed)="confirmed.emit(turn().id)"
     (cancelled)="cancelled.emit(turn().id)"
   />
-  } @if (reply.draftingCard; as step) {
-  <app-drafting-card
-    [card]="step"
-    (confirmed)="draftingConfirmed.emit($event)"
-    (opened)="draftingOpened.emit($event)"
-  />
   } @if (sourcesShown()) {
   <app-agent-sources [turnId]="turn().id" [citations]="reply.citations" />
   } @if (reply.status === 'done' && reply.text && reply.grounded === false) {

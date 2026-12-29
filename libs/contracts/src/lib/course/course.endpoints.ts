@@ -13,6 +13,8 @@ import {
   CreateCourseCommandSchema,
   LearningAssetSchema,
   SaveDraftCommandSchema,
+  SaveLessonCommandSchema,
+  SaveStructureCommandSchema,
   ShareCourseCommandSchema,
 } from './course.schema';
 import { PublishCourseCommandSchema } from './course-publish.schema';
@@ -52,12 +54,28 @@ export const courseEndpoints = {
     params: courseParams,
     response: CourseDetailSchema,
   }),
-  /** Replaces the whole draft tree and issues new chapter, lesson and block ids. */
+  /** Saves the whole draft at once. The app saves its parts instead (`saveLesson`, `saveStructure`). */
   saveDraft: defineEndpoint({
     method: 'put',
     path: '/api/v1/courses/{courseId}/revisions/{revisionId}',
     params: revisionParams,
     body: SaveDraftCommandSchema,
+    response: CourseDetailSchema,
+  }),
+  /** Saves one lesson of the draft; two people saving different lessons do not refuse each other. */
+  saveLesson: defineEndpoint({
+    method: 'put',
+    path: '/api/v1/courses/{courseId}/revisions/{revisionId}/lessons/{lessonId}',
+    params: revisionParams.extend({ lessonId: z.number().int() }),
+    body: SaveLessonCommandSchema,
+    response: CourseDetailSchema,
+  }),
+  /** Saves everything of the draft but the content of its lessons. */
+  saveStructure: defineEndpoint({
+    method: 'put',
+    path: '/api/v1/courses/{courseId}/revisions/{revisionId}/structure',
+    params: revisionParams,
+    body: SaveStructureCommandSchema,
     response: CourseDetailSchema,
   }),
   /**

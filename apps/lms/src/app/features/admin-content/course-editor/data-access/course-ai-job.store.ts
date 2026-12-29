@@ -57,7 +57,9 @@ export class CourseAiJobStore {
   /** The course whose job is looked for: an AI course the signed-in author may manage. */
   private readonly lookupCourseId = computed(() => {
     const course = this.editor.course$();
-    return course?.revision.aiGenerated && this.access.canGenerate$()
+    return course?.revision.aiGenerated &&
+      this.editor.manages$() &&
+      this.access.canGenerate$()
       ? course.course.id
       : undefined;
   });

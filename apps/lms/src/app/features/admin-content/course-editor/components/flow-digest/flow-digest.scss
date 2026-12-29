@@ -1,0 +1,35 @@
+@use 'ui';
+
+:host {
+  @include ui.stack(3);
+}
+
+.flow-digest__steps {
+  @include ui.stack(2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    @include ui.row(2);
+    align-items: flex-start;
+  }
+}
+
+.flow-digest__muted {
+  @include ui.text(sm, muted);
+  margin: 0;
+}
+
+.flow-digest__no {
+  @include ui.num;
+  flex: none;
+  color: ui.color(text-muted);
+}
+
+.flow-digest__text {
+  display: grid;
+  flex: 1;
+  gap: ui.space(1);
+  min-width: 0;
+}

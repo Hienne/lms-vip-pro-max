@@ -2,18 +2,15 @@ import { CreateCourseCommandSchema } from '@lms/contracts';
 import { courseDetailFixtures, NAPAS_FLOW, NAPAS_ROLEPLAY } from '@lms/mocks';
 import {
   draftChecks,
-  dropUnknownIds,
   emptyDraftValue,
   keepRowKeys,
   lessonProblem,
-  mergeLive,
   newBlock,
   newChapter,
   newLesson,
   toCreateCourseCommand,
+  toDraftContent,
   toDraftValue,
-  toSaveDraftCommand,
-  type CourseDraftValue,
   type LessonValue,
 } from './course-draft';
 
@@ -38,7 +35,7 @@ describe('course draft', () => {
         },
       ],
     };
-    const [scorm, manual] = toSaveDraftCommand(value, 0).chapters[0].lessons;
+    const [scorm, manual] = toDraftContent(value).chapters[0].lessons;
     expect(scorm).toMatchObject({
       lessonType: 'scorm',
       scormPackageId: 42,
@@ -54,10 +51,9 @@ describe('course draft', () => {
   });
   const eod = courseDetailFixtures.find((d) => d.course.code === 'VH-301')!;
 
-  it('round-trips a revision into the save command, minutes as seconds', () => {
-    const command = toSaveDraftCommand(toDraftValue(eod), 3);
+  it('round-trips a revision into the words of a command, minutes as seconds', () => {
+    const command = toDraftContent(toDraftValue(eod));
 
-    expect(command.expectedVersion).toBe(3);
     expect(command.title).toBe(eod.revision.title);
     expect(command.programId).toBe(eod.revision.programId);
     expect(command.objectives).toEqual(
@@ -79,7 +75,7 @@ describe('course draft', () => {
       level: '' as const,
       objectives: ['  ', 'Biết chạy EOD'],
     };
-    const command = toSaveDraftCommand(value, 0);
+    const command = toDraftContent(value);
 
     expect(command).not.toHaveProperty('summary');
     expect(command).not.toHaveProperty('moduleId');
@@ -107,7 +103,7 @@ describe('course draft', () => {
         },
       ],
     };
-    const [first, second] = toSaveDraftCommand(value, 0).chapters;
+    const [first, second] = toDraftContent(value).chapters;
 
     expect(first.lessons[0].blocks[0].steps).toEqual([{ title: 'Tiếp nhận' }]);
     expect(second.lessons[0].blocks).toEqual([]);
@@ -123,7 +119,7 @@ describe('course draft', () => {
       .find((b) => b.block.blockType === 'video')!.block;
     expect(loaded.videoChapters.length).toBeGreaterThan(0);
 
-    const command = toSaveDraftCommand(toDraftValue(architecture), 0);
+    const command = toDraftContent(toDraftValue(architecture));
     const video = command.chapters
       .flatMap((c) => c.lessons)
       .flatMap((l) => l.blocks)
@@ -142,8 +138,7 @@ describe('course draft', () => {
       ...toDraftValue(eod),
       chapters: [{ key: 'a', title: 'C', lessons: [lesson] }],
     };
-    const [video, text] = toSaveDraftCommand(value, 0).chapters[0].lessons[0]
-      .blocks;
+    const [video, text] = toDraftContent(value).chapters[0].lessons[0].blocks;
 
     expect(video).not.toHaveProperty('videoChapters');
     expect(video).not.toHaveProperty('transcript');
@@ -166,8 +161,7 @@ describe('course draft', () => {
       ...toDraftValue(eod),
       chapters: [{ key: 'a', title: 'C', lessons: [lesson] }],
     };
-    const [off, on, text] = toSaveDraftCommand(value, 0).chapters[0].lessons[0]
-      .blocks;
+    const [off, on, text] = toDraftContent(value).chapters[0].lessons[0].blocks;
     expect(off.allowSeeking).toBe(false);
     expect(on.allowSeeking).toBe(true);
     expect(text).not.toHaveProperty('allowSeeking');
@@ -199,7 +193,7 @@ describe('course draft', () => {
     ).toBeNull();
 
     const value = toDraftValue(detail);
-    const sent = toSaveDraftCommand(value, 0).chapters[0].lessons;
+    const sent = toDraftContent(value).chapters[0].lessons;
     expect(sent[0]).toMatchObject({
       lessonType: 'quiz',
       quizId: 7,
@@ -217,22 +211,19 @@ describe('course draft', () => {
         },
       ],
     };
+    expect(toDraftContent(asContent).chapters[0].lessons[0]).not.toHaveProperty(
+      'quizId',
+    );
     expect(
-      toSaveDraftCommand(asContent, 0).chapters[0].lessons[0],
-    ).not.toHaveProperty('quizId');
-    expect(
-      toSaveDraftCommand(
-        {
-          ...value,
-          chapters: [
-            {
-              ...value.chapters[0],
-              lessons: [{ ...value.chapters[0].lessons[0], quizId: null }],
-            },
-          ],
-        },
-        0,
-      ).chapters[0].lessons[0],
+      toDraftContent({
+        ...value,
+        chapters: [
+          {
+            ...value.chapters[0],
+            lessons: [{ ...value.chapters[0].lessons[0], quizId: null }],
+          },
+        ],
+      }).chapters[0].lessons[0],
     ).not.toHaveProperty('quizId');
   });
 
@@ -248,7 +239,7 @@ describe('course draft', () => {
         .flatMap((c) => c.lessons)
         .some((l) => l.blocks.some((b) => b.block.blockType === 'flow')),
     )!;
-    const blocks = toSaveDraftCommand(toDraftValue(detail), 0)
+    const blocks = toDraftContent(toDraftValue(detail))
       .chapters.flatMap((c) => c.lessons)
       .flatMap((l) => l.blocks);
     const flow = blocks.find((b) => b.blockType === 'flow')!;
@@ -311,15 +302,12 @@ describe('course draft', () => {
   it('sends no Kịch bản for a watch-only flow block', () => {
     const block = { ...newBlock('flow'), flow: NAPAS_FLOW };
     expect(block.roleplay).toBeNull();
-    const [saved] = toSaveDraftCommand(
-      {
-        ...toDraftValue(eod),
-        chapters: [
-          { ...newChapter(1), lessons: [{ ...newLesson(1), blocks: [block] }] },
-        ],
-      },
-      0,
-    ).chapters[0].lessons[0].blocks;
+    const [saved] = toDraftContent({
+      ...toDraftValue(eod),
+      chapters: [
+        { ...newChapter(1), lessons: [{ ...newLesson(1), blocks: [block] }] },
+      ],
+    }).chapters[0].lessons[0].blocks;
     expect(saved).not.toHaveProperty('roleplay');
   });
 
@@ -404,11 +392,11 @@ describe('course draft', () => {
       revision: { ...eod.revision, coverAssetId: 42 },
     });
     expect(value.coverAssetId).toBe(42);
-    expect(toSaveDraftCommand(value, 1).coverAssetId).toBe(42);
+    expect(toDraftContent(value).coverAssetId).toBe(42);
     expect(toCreateCourseCommand(value, 'X', 1).draft?.coverAssetId).toBe(42);
 
     const none = { ...value, coverAssetId: null };
-    expect(toSaveDraftCommand(none, 1)).not.toHaveProperty('coverAssetId');
+    expect(toDraftContent(none)).not.toHaveProperty('coverAssetId');
     expect(emptyDraftValue().coverAssetId).toBeNull();
   });
 
@@ -416,12 +404,12 @@ describe('course draft', () => {
     it('round-trips the final quiz as a select value, left out when empty', () => {
       const value = toDraftValue({ ...eod, finalQuizId: 2 });
       expect(value.finalQuizId).toBe('2');
-      expect(toSaveDraftCommand(value, 1).finalQuizId).toBe(2);
+      expect(toDraftContent(value).finalQuizId).toBe(2);
       expect(toCreateCourseCommand(value, 'X', 1).draft?.finalQuizId).toBe(2);
 
       const none = toDraftValue({ ...eod, finalQuizId: null });
       expect(none.finalQuizId).toBe('');
-      expect(toSaveDraftCommand(none, 1)).not.toHaveProperty('finalQuizId');
+      expect(toDraftContent(none)).not.toHaveProperty('finalQuizId');
       expect(toCreateCourseCommand(none, 'X', 1).draft).not.toHaveProperty(
         'finalQuizId',
       );
@@ -526,16 +514,6 @@ describe('course draft', () => {
       );
     });
 
-    it('spells the tree the way a save of new rows does', () => {
-      const value = dropUnknownIds(toDraftValue(eod), emptyDraftValue());
-      const { expectedVersion: _version, ...saved } = toSaveDraftCommand(
-        value,
-        0,
-      );
-
-      expect(toCreateCourseCommand(value, 'X', 1).draft).toEqual(saved);
-    });
-
     it('sends an empty draft as just the required fields', () => {
       const { draft } = toCreateCourseCommand(emptyDraftValue(), 'X', 1);
 
@@ -553,51 +531,11 @@ describe('the ids of saved rows', () => {
   const detail = courseDetailFixtures.find(
     (d) => d.chapters.length > 1 && d.chapters[0].lessons[0].blocks.length > 0,
   )!;
-  const ids = (value: CourseDraftValue) =>
-    toSaveDraftCommand(value, 0).chapters.map((chapter) => [
-      chapter.chapterId,
-      chapter.lessons.map((lesson) => [
-        lesson.lessonId,
-        lesson.blocks.map((block) => block.blockId),
-      ]),
-    ]);
-
-  it('go back with a save, and a new row has none', () => {
-    const value = toDraftValue(detail);
-    const [first, ...rest] = value.chapters;
-    const added = { ...newLesson(9), blocks: [newBlock('text')] };
-
-    expect(ids(value)).toEqual(
-      detail.chapters.map((c) => [
-        c.chapter.id,
-        c.lessons.map((l) => [l.lesson.id, l.blocks.map((b) => b.block.id)]),
-      ]),
-    );
-    const [sent] = toSaveDraftCommand(
-      {
-        ...value,
-        chapters: [{ ...first, lessons: [...first.lessons, added] }, ...rest],
-      },
-      0,
-    ).chapters;
-    expect(sent.lessons.at(-1)).not.toHaveProperty('lessonId');
-    expect(sent.lessons.at(-1)!.blocks[0]).not.toHaveProperty('blockId');
-  });
 
   it('never travel in the create command', () => {
     const command = toCreateCourseCommand(toDraftValue(detail), 'X-1', 1);
 
     expect(JSON.stringify(command)).not.toMatch(/chapterId|lessonId|blockId/);
-  });
-
-  it('are dropped when the saved draft no longer holds them', () => {
-    const value = toDraftValue(detail);
-    const saved = { ...value, chapters: value.chapters.slice(1) };
-
-    const sent = toSaveDraftCommand(dropUnknownIds(value, saved), 0).chapters;
-
-    expect(JSON.stringify(sent[0])).not.toMatch(/chapterId|lessonId|blockId/);
-    expect(sent[1].chapterId).toBe(value.chapters[1].id);
   });
 
   it('keep the row keys over a fresh read, wherever the row is now', () => {
@@ -669,174 +607,17 @@ describe('the duration of a lesson', () => {
     ],
   });
   const secondsSent = (minutes: number) =>
-    toSaveDraftCommand(
-      {
-        ...of90s,
-        chapters: of90s.chapters.map((c) => ({
-          ...c,
-          lessons: c.lessons.map((l) => ({ ...l, minutes })),
-        })),
-      },
-      0,
-    ).chapters[0].lessons[0].estimatedDurationSeconds;
+    toDraftContent({
+      ...of90s,
+      chapters: of90s.chapters.map((c) => ({
+        ...c,
+        lessons: c.lessons.map((l) => ({ ...l, minutes })),
+      })),
+    }).chapters[0].lessons[0].estimatedDurationSeconds;
 
   it('goes back in the seconds it was saved with until the author changes the minutes', () => {
     expect(of90s.chapters[0].lessons[0].minutes).toBe(2);
     expect(secondsSent(2)).toBe(90);
     expect(secondsSent(3)).toBe(180);
-  });
-});
-
-describe('mergeLive', () => {
-  const eod = courseDetailFixtures.find((d) => d.course.code === 'VH-301')!;
-  const saved = toDraftValue(eod);
-  const lessonAt = (value: CourseDraftValue, chapter: number, lesson: number) =>
-    value.chapters[chapter].lessons[lesson];
-  const retitled = (
-    value: CourseDraftValue,
-    chapter: number,
-    lesson: number,
-    title: string,
-  ): CourseDraftValue => ({
-    ...value,
-    chapters: value.chapters.map((c, ci) =>
-      ci === chapter
-        ? {
-            ...c,
-            lessons: c.lessons.map((l, li) =>
-              li === lesson ? { ...l, title } : l,
-            ),
-          }
-        : c,
-    ),
-  });
-
-  it('takes the server draft when the author changed nothing', () => {
-    const fresh = retitled(toDraftValue(eod), 0, 0, 'AI vừa viết');
-
-    expect(mergeLive(saved, toDraftValue(eod), fresh)).toBe(fresh);
-  });
-
-  it('keeps a lesson the author edited and takes the others from the server', () => {
-    const form = retitled(toDraftValue(eod), 0, 0, 'Bài tôi sửa');
-    let fresh = retitled(toDraftValue(eod), 0, 0, 'AI ghi đè');
-    fresh = retitled(fresh, 0, 1, 'AI vừa viết bài 2');
-
-    const merged = mergeLive(saved, form, fresh);
-
-    expect(lessonAt(merged, 0, 0).title).toBe('Bài tôi sửa');
-    expect(lessonAt(merged, 0, 1).title).toBe('AI vừa viết bài 2');
-  });
-
-  it('keeps the whole form when the structure differs', () => {
-    const form = {
-      ...toDraftValue(eod),
-      chapters: toDraftValue(eod).chapters.slice(1),
-    };
-
-    expect(mergeLive(saved, form, toDraftValue(eod))).toEqual(form);
-  });
-
-  it('keeps each lesson its own id when the author has moved lessons', () => {
-    const form = toDraftValue(eod);
-    const [first, second, ...others] = form.chapters[0].lessons;
-    const moved = {
-      ...form,
-      chapters: [
-        { ...form.chapters[0], lessons: [second, first, ...others] },
-        ...form.chapters.slice(1),
-      ],
-    };
-
-    const merged = mergeLive(saved, moved, toDraftValue(eod));
-
-    expect(lessonAt(merged, 0, 0).id).toBe(second.id);
-    expect(lessonAt(merged, 0, 0).title).toBe(second.title);
-    expect(lessonAt(merged, 0, 1).id).toBe(first.id);
-  });
-
-  it('takes the ids of the blocks a save has just stored', () => {
-    const form = toDraftValue(eod);
-    const [first] = form.chapters[0].lessons;
-    const edited = {
-      ...retitled(form, 0, 0, 'Bài tôi sửa'),
-    };
-    const unsaved = {
-      ...edited,
-      chapters: edited.chapters.map((c, ci) => ({
-        ...c,
-        lessons: c.lessons.map((l, li) =>
-          ci + li ? l : { ...l, blocks: l.blocks.map(({ id: _, ...b }) => b) },
-        ),
-      })),
-    };
-
-    const merged = mergeLive(saved, unsaved, edited);
-
-    expect(lessonAt(merged, 0, 0).blocks[0].id).toBe(first.blocks[0].id);
-  });
-
-  describe('after a save that added a lesson', () => {
-    /** The form as it was sent, and the draft the server answered with. */
-    const withNewLesson = (body: string, storedBody: string) => {
-      const value = toDraftValue(eod);
-      const add = (draft: CourseDraftValue, lesson: LessonValue) => ({
-        ...draft,
-        chapters: draft.chapters.map((c, ci) =>
-          ci ? c : { ...c, lessons: [...c.lessons, lesson] },
-        ),
-      });
-      const block = { ...newBlock('text'), body };
-      const lesson = { ...newLesson(9), blocks: [block] };
-      const stored = {
-        ...lesson,
-        id: 880001,
-        blocks: [{ ...block, id: 880002, body: storedBody }],
-      };
-      return {
-        form: add(value, lesson),
-        fresh: add(toDraftValue(eod), stored),
-      };
-    };
-
-    it('takes the ids the server gave, so nothing is left unsaved', () => {
-      const { form, fresh } = withNewLesson('Nội dung', 'Nội dung');
-
-      const merged = mergeLive(saved, form, fresh);
-
-      expect(toSaveDraftCommand(merged, 0)).toEqual(
-        toSaveDraftCommand(fresh, 0),
-      );
-    });
-
-    it('takes them also for a lesson edited since it was sent', () => {
-      const { form, fresh } = withNewLesson('Sửa tiếp', 'Nội dung');
-
-      const lesson = mergeLive(saved, form, fresh).chapters[0].lessons.at(-1)!;
-
-      expect(lesson.id).toBe(880001);
-      expect(lesson.blocks[0]).toMatchObject({ id: 880002, body: 'Sửa tiếp' });
-    });
-  });
-
-  it('sends a block the AI has replaced meanwhile as a new one', () => {
-    const form = retitled(toDraftValue(eod), 0, 0, 'Bài tôi sửa');
-    const read = toDraftValue(eod);
-    const fresh = {
-      ...read,
-      chapters: read.chapters.map((c, ci) => ({
-        ...c,
-        lessons: c.lessons.map((l, li) =>
-          ci + li
-            ? l
-            : { ...l, blocks: l.blocks.map((b) => ({ ...b, id: 990001 })) },
-        ),
-      })),
-    };
-
-    const merged = lessonAt(mergeLive(saved, form, fresh), 0, 0);
-
-    expect(merged.title).toBe('Bài tôi sửa');
-    expect(merged.blocks[0].id).toBeUndefined();
   });
 });
