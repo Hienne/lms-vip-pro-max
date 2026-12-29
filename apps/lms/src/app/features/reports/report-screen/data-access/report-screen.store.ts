@@ -33,7 +33,7 @@ import {
   type ReportFilters,
   type ReportTab,
 } from './report-query';
-import type { ProfileLinkState } from '../../learner-profile/data-access/profile-origin';
+import type { ProfileLinkState } from '../../data-access/profile-origin';
 import { reportPickers } from './report-pickers';
 import { learningFilter, progressReport } from './progress-report';
 

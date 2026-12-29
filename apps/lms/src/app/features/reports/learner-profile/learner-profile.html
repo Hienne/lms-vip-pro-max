@@ -15,6 +15,9 @@
   <a uiButton variant="primary" [routerLink]="store.origin.link"
     >{{ store.origin.label }}</a
   >
+  @if (!store.origin.isReport) {
+  <a uiButton routerLink="/reports">Về báo cáo</a>
+  }
 </ui-empty>
 } @else {
 <div class="learner-profile">
@@ -26,7 +29,7 @@
   </ui-page-header>
 
   <ui-stat-strip aria-label="Số khóa học">
-    @for (figure of figures(); track figure.filter) {
+    @for (figure of store.figures$(); track figure.filter) {
     <ui-stat
       [label]="figure.label"
       [value]="figure.value | fmtNum"

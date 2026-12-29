@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import {
   DataTable,
   DataTableCell,
@@ -71,9 +71,4 @@ export class ProfileCourseList {
     { key: 'dueAt', label: 'Hạn hoàn thành', width: '15%', nowrap: true },
     { key: 'lastAccessAt', label: 'Học gần nhất', width: '15%', nowrap: true },
   ];
-  protected readonly emptyTitle = computed(() =>
-    this.store.filter$() === 'all'
-      ? 'Chưa có khóa học nào.'
-      : 'Không có khóa học phù hợp với bộ lọc.',
-  );
 }

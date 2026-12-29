@@ -20,16 +20,18 @@ export function profileOrigin(router: Router): {
   readonly state: ProfileLinkState;
   readonly link: UrlTree;
   readonly label: string;
+  /** False on the way back to a user page, which is no replacement for a link to the reports. */
+  readonly isReport: boolean;
 } {
   const parsed = StateSchema.safeParse(
     router.currentNavigation()?.extras.state ?? history.state,
   );
   const state = parsed.success ? parsed.data : { from: REPORT };
+  const isReport = state.from.startsWith('/reports');
   return {
     state,
+    isReport,
     link: router.parseUrl(state.from),
-    label: state.from.startsWith('/admin')
-      ? 'Về trang người dùng'
-      : 'Về báo cáo',
+    label: isReport ? 'Về báo cáo' : 'Về trang người dùng',
   };
 }

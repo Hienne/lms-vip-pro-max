@@ -9,8 +9,11 @@ import { map } from 'rxjs';
 import { serverData } from '../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
 import { ProfileAttemptsStore } from './profile-attempts.store';
-import { ProfileCoursesStore } from './profile-courses.store';
-import { profileOrigin } from './profile-origin';
+import {
+  ProfileCoursesStore,
+  type CourseFilter,
+} from './profile-courses.store';
+import { profileOrigin } from '../../data-access/profile-origin';
 
 /** An account that cannot sign in any more says so next to the name; an active one says nothing. */
 const ACCOUNT_NOTE: Record<AccountStatus, string | null> = {
@@ -44,6 +47,33 @@ export class LearnerProfileStore {
   readonly origin = profileOrigin(inject(Router));
 
   readonly profile$ = this.profileData.value;
+  /** Each figure is the number of rows its filter lists, so pressing it shows them. */
+  readonly figures$ = computed(
+    (): readonly { label: string; value: number; filter: CourseFilter }[] => {
+      const counts = this.profile$()?.counts;
+      return counts
+        ? [
+            { label: 'Khóa học', value: counts.courses, filter: 'all' },
+            {
+              label: 'Đã hoàn thành',
+              value: counts.completed,
+              filter: 'completed',
+            },
+            {
+              label: 'Đang học',
+              value: counts.inProgress,
+              filter: 'in_progress',
+            },
+            {
+              label: 'Chưa học',
+              value: counts.notStarted,
+              filter: 'not_started',
+            },
+            { label: 'Quá hạn', value: counts.overdue, filter: 'overdue' },
+          ]
+        : [];
+    },
+  );
   /** Undefined when the person follows no Lộ trình học: the part is then left out. */
   readonly paths$ = computed(() => {
     const paths = this.profile$()?.paths;

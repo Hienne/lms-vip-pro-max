@@ -66,7 +66,7 @@
       <ng-template uiDataTableCell="lastAccessAt" [of]="store.rows$()" let-row>
         {{ row.lastAccessAt | fmtRelative }}
       </ng-template>
-      <ui-empty slot="empty" variant="inline" [title]="emptyTitle()" />
+      <ui-empty slot="empty" variant="inline" [title]="store.emptyTitle$()" />
     </ui-data-table>
     }
   </div>

@@ -70,12 +70,21 @@ export class ProfileAttemptsStore {
   );
   readonly error$ = this.attemptsData.error;
 
-  showPage(page: number): void {
+  // Setters: the only writers of state
+  private setPage(page: number): void {
     this.state.page.set(page);
+  }
+  private setPageSize(size: number): void {
+    this.state.pageSize.set(size);
+  }
+
+  // Commands
+  showPage(page: number): void {
+    this.setPage(page);
   }
 
   changePageSize(size: number): void {
-    this.state.pageSize.set(size);
+    this.setPageSize(size);
     this.showPage(1);
   }
 

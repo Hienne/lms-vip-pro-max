@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { serverData } from '../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
 import { lastPage } from './last-page';
-import { profileOrigin } from './profile-origin';
+import { profileOrigin } from '../../data-access/profile-origin';
 
 const FilterSchema = z.enum([
   'all',
@@ -121,25 +121,44 @@ export class ProfileCoursesStore {
     () => this.coursesData.isLoading() && !this.shown(),
   );
   readonly error$ = this.coursesData.error;
+  readonly emptyTitle$ = computed(() =>
+    this.state.filter() === 'all'
+      ? 'Chưa có khóa học nào.'
+      : 'Không có khóa học phù hợp với bộ lọc.',
+  );
+
+  // Setters: the only writers of state
+  private setFilter(filter: CourseFilter): void {
+    this.state.filter.set(filter);
+  }
+  private setSort(sort: string): void {
+    this.state.sort.set(sort);
+  }
+  private setPage(page: number): void {
+    this.state.page.set(page);
+  }
+  private setPageSize(size: number): void {
+    this.state.pageSize.set(size);
+  }
 
   // Commands: a changed choice starts again at the first page and is written to the URL
   filterBy(value: string): void {
-    this.state.filter.set(FilterSchema.catch('all').parse(value));
+    this.setFilter(FilterSchema.catch('all').parse(value));
     this.showPage(1);
   }
 
   sortBy({ key, dir }: DataTableSort): void {
-    this.state.sort.set(UrlSchema.shape.sort.parse(`${key},${dir}`));
+    this.setSort(UrlSchema.shape.sort.parse(`${key},${dir}`));
     this.showPage(1);
   }
 
   changePageSize(size: number): void {
-    this.state.pageSize.set(UrlSchema.shape.size.parse(size));
+    this.setPageSize(UrlSchema.shape.size.parse(size));
     this.showPage(1);
   }
 
   showPage(page: number): void {
-    this.state.page.set(page);
+    this.setPage(page);
     this.syncUrl();
   }
 

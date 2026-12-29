@@ -158,6 +158,17 @@ describe('LearnerProfile', () => {
     );
   });
 
+  it('still offers the reports when the refused page was opened from a user page', async () => {
+    replies.set(e.overview, backendRefusal('learningNotFound'));
+    history.replaceState({ from: '/admin/users/000004' }, '');
+    await open();
+    history.replaceState(null, '');
+    expect(link('Về trang người dùng').getAttribute('href')).toBe(
+      '/admin/users/000004',
+    );
+    expect(link('Về báo cáo').getAttribute('href')).toBe('/reports');
+  });
+
   it('refuses someone without a report grant without offering a retry', async () => {
     replies.set(e.overview, backendRefusal('accessDenied'));
     await open();
