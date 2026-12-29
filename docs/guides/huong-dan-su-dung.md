@@ -84,7 +84,9 @@ hay nộp bài thi. Khi đang soạn dở, hộp xác nhận rời trang vẫn �
 10. **Đọc báo cáo đúng phạm vi.** Mở `/reports`, chọn Học tập hoặc Đánh giá, chọn đơn vị → phòng/nhóm →
     khóa → bài kiểm tra và **Áp dụng bộ lọc**. Trong **Kết quả thi**, mã cán bộ/trạng thái/kết quả là bộ lọc
     riêng của **bảng và CSV**; biểu đồ/KPI dùng phạm vi chung được ghi ngay cạnh. CSV chứa toàn bộ các trang
-    phù hợp điều kiện bảng, không chỉ trang đang xem.
+    phù hợp điều kiện bảng, không chỉ trang đang xem. Bấm tên ở bảng theo học viên của **Tiến độ & hoàn
+    thành** hoặc ở **Kết quả thi** để mở **Hồ sơ học tập**: khóa học, lộ trình và lịch sử thi của một người.
+    Chỉ mở được người đang thuộc đơn vị/nhóm bạn phụ trách; hồ sơ có cả lịch sử ở nhóm cũ nên có thể khác báo cáo.
 
 ## Quản trị viên
 
@@ -96,7 +98,8 @@ bước; các bước không được cấp quyền sẽ tự bỏ qua. Mỗi va
 2. **Đơn vị, phòng và nhóm** (`/admin/org`): chọn mục trên cây, xem thông tin trực thuộc, thêm tổ chức
    hoặc nhập từ tệp khi được cấp quyền. Chọn đúng đơn vị trước khi quản lý nhóm.
 3. **Người dùng** (`/admin/users`): tìm theo tên/mã cán bộ/tên đăng nhập, lọc đơn vị và trạng thái.
-   Thêm người dùng hoặc mở hồ sơ để sửa; xử lý đăng ký/nhập danh sách ở các tab tương ứng.
+   Thêm người dùng hoặc mở hồ sơ để sửa; xử lý đăng ký/nhập danh sách ở các tab tương ứng. Trong trang của
+   một người, **Xem hồ sơ học tập** mở khóa học, lộ trình và lịch sử thi của họ nếu bạn có quyền xem báo cáo.
 4. **Vai trò và phân quyền** (`/admin/roles`): xem các chức năng của từng vai trò, kiểm tra phạm vi khi
    cấp hoặc thu hồi. Rà soát lựa chọn trước khi lưu; hướng dẫn không tự cấp quyền.
 5. **Danh mục đào tạo** (`/admin/catalog`): quản lý lĩnh vực, chương trình và phân hệ trên cây. Chuẩn bị
