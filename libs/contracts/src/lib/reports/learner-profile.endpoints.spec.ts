@@ -12,12 +12,16 @@ describe('learnerProfileEndpoints', () => {
         path,
         served,
       ]),
-    ).toEqual([['overview', 'get', base, undefined]]);
+    ).toEqual([
+      ['overview', 'get', base, undefined],
+      ['courses', 'get', `${base}/courses`, undefined],
+    ]);
   });
 
   it.each([
     ['overview', e.overview, captured.overview],
     ['overview of someone without a unit', e.overview, captured.withoutUnit],
+    ['courses', e.courses, captured.courses],
   ] as const)('parses the captured %s without losing a field', (_, e, data) => {
     expect(e.response.parse(data)).toEqual(data);
   });

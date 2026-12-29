@@ -1,6 +1,7 @@
 /**
  * Answers captured on 2026-12-29 from a local backend with the demo data and a few test people,
  * signed in as `quantri.ban` (admin of org 1) and, for `withoutUnit`, as `quantri` (global admin).
+ * `courses` is `GET .../LP0001/courses?size=1`: a person who enrolled while in another Nhóm.
  * `notFound` is the whole envelope for a code that does not exist; someone out of scope gets the same.
  */
 export const capturedLearnerProfile = {
@@ -33,6 +34,30 @@ export const capturedLearnerProfile = {
       notStarted: 0,
       overdue: 0,
     },
+  },
+  courses: {
+    items: [
+      {
+        courseId: 4,
+        courseCode: 'FE-DEMO-C4',
+        courseTitle: 'Văn hóa và quy chế làm việc',
+        programName: 'Hội nhập cán bộ mới',
+        status: 'completed',
+        progressPercent: 100,
+        assigned: false,
+        mandatory: false,
+        enrolledAt: '2026-12-22T06:55:59.543127Z',
+        lastAccessAt: '2026-12-25T06:55:59.543127Z',
+        completedAt: '2026-12-25T06:55:59.543127Z',
+        dueAt: null,
+        overdue: false,
+        enrolledTeamName: 'Nhóm BA&QC Tiền gửi',
+      },
+    ],
+    page: 0,
+    size: 1,
+    totalElements: 4,
+    totalPages: 4,
   },
   notFound: {
     responseId: 'b262df22-349f-4aff-acda-3a230240e1ba',

@@ -14,30 +14,37 @@
 >
   <a uiButton variant="primary" [routerLink]="store.origin.link">Về báo cáo</a>
 </ui-empty>
-} @else if (store.profile$(); as person) {
-<ui-page-header [title]="person.fullName" [description]="store.identity$()">
-  <a slot="actions" uiButton [routerLink]="store.origin.link"
-    ><ui-icon name="chevron-left" size="sm" />Về báo cáo</a
-  >
-</ui-page-header>
-
-<ui-stat-strip>
-  <ui-stat label="Khóa học" [value]="person.counts.courses | fmtNum" />
-  <ui-stat label="Đã hoàn thành" [value]="person.counts.completed | fmtNum" />
-  <ui-stat label="Đang học" [value]="person.counts.inProgress | fmtNum" />
-  <ui-stat label="Chưa học" [value]="person.counts.notStarted | fmtNum" />
-  <ui-stat
-    label="Quá hạn"
-    [value]="person.counts.overdue | fmtNum"
-    [tone]="person.counts.overdue ? 'danger' : 'default'"
-  />
-</ui-stat-strip>
-} @else if (store.error$(); as error) {
-<ui-error-state
-  title="Không tải được hồ sơ học tập"
-  [message]="error.message"
-  (retry)="store.retry()"
-/>
 } @else {
-<div uiSkeleton variant="block" class="learner-profile__placeholder"></div>
+<div class="learner-profile">
+  @if (store.profile$(); as person) {
+  <ui-page-header [title]="person.fullName" [description]="store.identity$()">
+    <a slot="actions" uiButton [routerLink]="store.origin.link"
+      ><ui-icon name="chevron-left" size="sm" />Về báo cáo</a
+    >
+  </ui-page-header>
+
+  <ui-stat-strip aria-label="Số khóa học">
+    @for (figure of figures(); track figure.filter) {
+    <ui-stat
+      [label]="figure.label"
+      [value]="figure.value | fmtNum"
+      [tone]="figure.filter === 'overdue' && figure.value ? 'danger' : 'default'"
+      [pressed]="courses.filter$() === figure.filter"
+      (press)="courses.filterBy(figure.filter)"
+    />
+    }
+  </ui-stat-strip>
+  } @else if (store.error$(); as error) {
+  <ui-error-state
+    title="Không tải được hồ sơ học tập"
+    [message]="error.message"
+    [headingLevel]="1"
+    (retry)="store.retry()"
+  />
+  } @else {
+  <div uiSkeleton variant="block" class="learner-profile__placeholder"></div>
+  }
+
+  <app-profile-course-list />
+</div>
 }

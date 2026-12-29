@@ -1,0 +1,45 @@
+@use 'ui';
+
+.course-list {
+  @include ui.stack(4);
+  min-width: 0;
+
+  &__filter {
+    align-self: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  &__placeholder {
+    min-height: ui.space(18);
+  }
+
+  &__count {
+    @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__team {
+    display: block;
+  }
+
+  &__progress {
+    @include ui.row(2);
+    flex-wrap: nowrap;
+
+    ui-progress {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+
+  &__percent {
+    @include ui.num;
+    min-width: ui.space(10);
+    text-align: end;
+  }
+
+  &__late {
+    color: ui.color(danger);
+  }
+}

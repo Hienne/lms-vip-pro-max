@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../http/endpoint';
-import { LearnerProfileSchema } from './learner-profile.schema';
+import { PageSchema } from '../http/page';
+import {
+  LearnerProfileCourseSchema,
+  LearnerProfileCoursesQuerySchema,
+  LearnerProfileSchema,
+} from './learner-profile.schema';
 
 const PROFILE = '/api/v1/reports/learners/{userId}';
 const personParams = z.object({ userId: z.string().min(1) });
@@ -17,5 +22,13 @@ export const learnerProfileEndpoints = {
     path: PROFILE,
     params: personParams,
     response: LearnerProfileSchema,
+  }),
+  /** Each figure of `overview` is the number of rows its filter returns. */
+  courses: defineEndpoint({
+    method: 'get',
+    path: `${PROFILE}/courses`,
+    params: personParams,
+    query: LearnerProfileCoursesQuerySchema,
+    response: PageSchema(LearnerProfileCourseSchema),
   }),
 } as const;

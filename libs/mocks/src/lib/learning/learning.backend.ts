@@ -10,8 +10,10 @@ import {
   type RoleplayDecisionResult,
   type RoleplayPlay,
   learnerProfileEndpoints,
+  LearningStatusSchema,
   learningReportEndpoints,
   type AccountStatus,
+  type LearnerProfileCourse,
   type LearningReportEnrollmentRow,
   type LearningStatus,
   feedbackEndpoints,
@@ -450,6 +452,7 @@ export class LearningBackend {
       ],
       [learningReportEndpoints.exportEnrollments, (r) => this.exportReport(r)],
       [learnerProfileEndpoints.overview, (r) => this.learnerProfile(r)],
+      [learnerProfileEndpoints.courses, (r) => this.learnerProfileCourses(r)],
       [
         learnerEndpoints.reminders,
         (r) => ok(this.reminders.due(this.directory.callerId(r))),
@@ -1760,6 +1763,40 @@ export class LearningBackend {
         overdue,
       },
     });
+  }
+
+  private learnerProfileCourses(request: FakeRequest): FakeReply {
+    const person = this.overseen(request);
+    const { status, overdue, sort } = request.query;
+    if (status && !LearningStatusSchema.safeParse(status).success)
+      refuse('validationFailed');
+    const rows = filterRows(this.enrollmentRows([person]), {
+      ...(status ? { status } : {}),
+      ...(overdue ? { overdue } : {}),
+    });
+    return ok(
+      paged(
+        sortRows(rows, sort || 'enrolledAt,desc').map(
+          ({ enrollment: e, teamName }): LearnerProfileCourse => ({
+            courseId: e.courseId,
+            courseCode: e.courseCode,
+            courseTitle: e.courseTitle,
+            programName: e.programName,
+            status: e.status,
+            progressPercent: e.progressPercent,
+            assigned: e.assigned,
+            mandatory: e.mandatory,
+            enrolledAt: e.enrolledAt,
+            lastAccessAt: e.lastAccessAt,
+            completedAt: e.completedAt,
+            dueAt: e.dueAt,
+            overdue: e.overdue,
+            enrolledTeamName: e.teamId === person.teamId ? null : teamName,
+          }),
+        ),
+        request.query,
+      ),
+    );
   }
 
   private managementDashboard(request: FakeRequest): FakeReply {

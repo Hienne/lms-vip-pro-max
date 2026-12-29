@@ -77,6 +77,11 @@ describe('LearnerProfile', () => {
     ) as HTMLAnchorElement;
   const click = async (a: HTMLAnchorElement) => {
     a.click();
+    // The first visit also loads the screen's code.
+    const router = TestBed.inject(Router);
+    await vi.waitFor(() => expect(router.currentNavigation()).toBeNull(), {
+      timeout: 20_000,
+    });
     await settle();
   };
   const figure = (label: string) =>
@@ -159,6 +164,145 @@ describe('LearnerProfile', () => {
       'Bạn không có quyền xem hồ sơ học tập',
     );
     expect(el.querySelector('button')).toBeNull();
+  });
+
+  describe('Khóa học', () => {
+    const table = () => el.querySelector('app-profile-course-list table');
+    const rows = () =>
+      Array.from(table()?.querySelectorAll('tbody tr') ?? []).map((row) =>
+        text(row),
+      );
+    const lastQuery = () =>
+      handle.mock.calls.filter(([called]) => called === e.courses).at(-1)![1]
+        .query;
+    const course = (over: object = {}) => ({
+      courseId: 1,
+      courseCode: 'CIF-01',
+      courseTitle: 'Mở CIF khách hàng cá nhân',
+      programName: null,
+      status: 'in_progress',
+      progressPercent: 40,
+      assigned: true,
+      mandatory: true,
+      enrolledAt: '2026-10-01T02:00:00Z',
+      lastAccessAt: null,
+      completedAt: null,
+      dueAt: '2026-10-20T10:00:00Z',
+      overdue: false,
+      enrolledTeamName: null,
+      ...over,
+    });
+    const courses = (...items: object[]) => ({
+      status: 200,
+      body: envelopeOk({
+        items,
+        page: 0,
+        size: 20,
+        totalElements: items.length,
+        totalPages: items.length ? 1 : 0,
+      }),
+    });
+
+    it('asks for the newest enrolments first and links no title', async () => {
+      await open();
+      expect(lastQuery()).toEqual({
+        sort: 'enrolledAt,desc',
+        page: '0',
+        size: '20',
+      });
+      expect(rows().length).toBeGreaterThan(0);
+      expect(table()!.querySelector('a')).toBeNull();
+    });
+
+    it('filters by a figure or a choice, and keeps the filter and the way back', async () => {
+      const report = '/reports/progress?view=learners';
+      await open(report);
+      await click(link('Học viên tiền gửi Demo'));
+      figure('Đang học').querySelector('button')!.click();
+      await settle();
+      expect(lastQuery()).toMatchObject({ status: 'in_progress', page: '0' });
+      const router = TestBed.inject(Router);
+      expect(router.url).toBe(`${PAGE}?filter=in_progress`);
+      expect(router.lastSuccessfulNavigation()?.extras.state).toEqual({
+        from: report,
+      });
+      const late = Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'ui-segmented [role=option]',
+        ),
+      ).find((b) => text(b) === 'Quá hạn')!;
+      late.click();
+      await settle();
+      expect(lastQuery()).toMatchObject({ overdue: 'true' });
+      expect(lastQuery()).not.toHaveProperty('status');
+      expect(link('Về báo cáo').getAttribute('href')).toBe(report);
+    });
+
+    it('reads the filter, the sort and the page of the URL and drops what it cannot hold', async () => {
+      await open(`${PAGE}?filter=completed&sort=dueAt,asc&page=2&size=10`);
+      expect(lastQuery()).toEqual({
+        status: 'completed',
+        sort: 'dueAt,asc',
+        page: '1',
+        size: '10',
+      });
+      await harness.navigateByUrl('/reports');
+      await harness.navigateByUrl(
+        `${PAGE}?filter=late&sort=name,asc&page=-1&size=7`,
+      );
+      await settle();
+      expect(lastQuery()).toEqual({
+        sort: 'enrolledAt,desc',
+        page: '0',
+        size: '20',
+      });
+    });
+
+    it('names the Nhóm at enrolment only where the server sends one', async () => {
+      replies.set(
+        e.courses,
+        courses(
+          course({ enrolledTeamName: 'Nhóm A' }),
+          course({ courseId: 2, courseTitle: 'Tiền gửi', overdue: true }),
+        ),
+      );
+      await open();
+      expect(rows()[0]).toContain('Ghi danh khi ở Nhóm A');
+      expect(rows()[0]).toContain('Đang học');
+      expect(rows()[1]).not.toContain('Ghi danh khi ở');
+      expect(rows()[1]).toContain('Quá hạn');
+    });
+
+    it('tells a person without courses from a filter without matches', async () => {
+      replies.set(e.courses, courses());
+      await open();
+      expect(text()).toContain('Chưa có khóa học nào.');
+      figure('Quá hạn').querySelector('button')!.click();
+      await settle();
+      expect(text()).toContain('Không có khóa học phù hợp với bộ lọc.');
+    });
+
+    it('keeps the other parts when only the courses fail', async () => {
+      replies.set(e.courses, {
+        status: 500,
+        body: envelopeError('CORE-INTERNAL_ERROR', 'Lỗi', 'Chưa tải được.'),
+      });
+      await open();
+      expect(text(el.querySelector('h1'))).toBe('Học viên tiền gửi Demo');
+      expect(text(el.querySelector('app-profile-course-list'))).toContain(
+        'Không tải được danh sách khóa học',
+      );
+    });
+
+    it('closes the page when the person has moved away since it opened', async () => {
+      await open();
+      replies.set(e.courses, backendRefusal('learningNotFound'));
+      figure('Quá hạn').querySelector('button')!.click();
+      await settle();
+      expect(text(el.querySelector('h1'))).toBe(
+        'Không tìm thấy học viên trong phạm vi của bạn.',
+      );
+    });
   });
 
   it('offers a retry when the profile fails to load', async () => {

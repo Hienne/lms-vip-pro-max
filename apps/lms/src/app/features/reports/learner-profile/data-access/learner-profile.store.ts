@@ -8,6 +8,7 @@ import {
 import { map } from 'rxjs';
 import { serverData } from '../../../../core/data-access/server-data';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
+import { ProfileCoursesStore } from './profile-courses.store';
 import { profileOrigin } from './profile-origin';
 
 /** An account that cannot sign in any more says so next to the name; an active one says nothing. */
@@ -25,6 +26,7 @@ const ACCOUNT_NOTE: Record<AccountStatus, string | null> = {
 export class LearnerProfileStore {
   private readonly client = inject(EndpointClient);
   private readonly route = inject(ActivatedRoute);
+  private readonly courses = inject(ProfileCoursesStore);
 
   private readonly userId = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('userId') ?? '')),
@@ -42,9 +44,16 @@ export class LearnerProfileStore {
   readonly profile$ = this.profileData.value;
   readonly isLoading$ = this.profileData.isLoading;
   readonly error$ = this.profileData.error;
-  readonly isForbidden$ = computed(() => this.error$()?.kind === 'forbidden');
-  readonly isNotFound$ = computed(
-    () => this.error$()?.messageCode === 'LEARNING-NOT_FOUND',
+  /** Every part is refused on its own, so a person who moves while the page is open closes all of it. */
+  private readonly errors = computed(() => [
+    this.error$(),
+    this.courses.error$(),
+  ]);
+  readonly isForbidden$ = computed(() =>
+    this.errors().some((error) => error?.kind === 'forbidden'),
+  );
+  readonly isNotFound$ = computed(() =>
+    this.errors().some((error) => error?.messageCode === 'LEARNING-NOT_FOUND'),
   );
   /** Staff code, unit, Nhóm and the account note, without the ones the person does not have. */
   readonly identity$ = computed(() => {

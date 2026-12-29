@@ -57,6 +57,23 @@ describe('the learner profile of the mock backend', () => {
     });
   });
 
+  it('lists for each filter as many courses as its figure', () => {
+    const { counts } = e.overview.response.parse(
+      call(e.overview, 'quantri.ban', { userId: '000004' }).body.data,
+    );
+    const total = (query: Record<string, string>) =>
+      e.courses.response.parse(
+        call(e.courses, 'quantri.ban', { userId: '000004' }, query).body.data,
+      ).totalElements;
+    expect({
+      courses: total({}),
+      completed: total({ status: 'completed' }),
+      inProgress: total({ status: 'in_progress' }),
+      notStarted: total({ status: 'not_started' }),
+      overdue: total({ overdue: 'true' }),
+    }).toEqual(counts);
+  });
+
   it('answers the same for an unknown code and for someone out of scope', () => {
     // `baocao` reports on Nhóm 1; the learner is in Nhóm 7.
     const refusals = ['000004', 'NOPE'].map((userId) => {
@@ -70,8 +87,12 @@ describe('the learner profile of the mock backend', () => {
     );
   });
 
-  it('refuses a learner with 403', () => {
-    expect(call(e.overview, 'hocvien', { userId: '000004' }).status).toBe(403);
+  it.each(Object.entries(e))('checks who is asking on %s', (_, endpoint) => {
+    const params = { userId: '000004' };
+    expect(call(endpoint, 'hocvien', params).status).toBe(403);
+    expect(call(endpoint, 'baocao', params).body.messageCode).toBe(
+      'LEARNING-NOT_FOUND',
+    );
   });
 
   it('still opens a locked account, with its status', () => {

@@ -5,6 +5,9 @@
 }
 
 .learner-profile {
+  @include ui.stack(6);
+  min-width: 0;
+
   &__placeholder {
     min-height: ui.space(18);
   }
