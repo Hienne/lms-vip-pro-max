@@ -105,6 +105,7 @@ describe('LearnerProfile', () => {
         notStarted: 0,
         overdue: 0,
       },
+      paths: [],
       ...over,
     }),
   });
@@ -300,6 +301,52 @@ describe('LearnerProfile', () => {
       expect(text(el.querySelector('h1'))).toBe(
         'Không tìm thấy học viên trong phạm vi của bạn.',
       );
+    });
+  });
+
+  describe('Lộ trình học', () => {
+    const section = () => el.querySelector('app-profile-path-list');
+    const path = (over: object = {}) => ({
+      pathId: 1,
+      name: 'Người mới: 30 ngày đầu',
+      state: 'in_progress',
+      stagesDone: 1,
+      stagesTotal: 3,
+      currentStageName: 'Nắm nghiệp vụ',
+      currentStageDueAt: '2026-12-27T07:51:14Z',
+      overdue: true,
+      requiredDone: 2,
+      requiredTotal: 5,
+      ...over,
+    });
+
+    it('shows the current Chặng, its lateness and what is done', async () => {
+      replies.set(
+        e.overview,
+        profile({
+          paths: [
+            path(),
+            path({
+              pathId: 2,
+              currentStageName: null,
+              currentStageDueAt: null,
+              overdue: false,
+            }),
+          ],
+        }),
+      );
+      await open();
+      const rows = Array.from(section()!.querySelectorAll('tbody tr')).map(
+        (row) => text(row),
+      );
+      expect(rows[0]).toMatch(/1\/3 Nắm nghiệp vụ 27\/12\/2026 2\/5 Quá hạn/);
+      expect(rows[1]).toMatch(/1\/3 — — 2\/5 Đang học/);
+    });
+
+    it('is left out for someone who follows none', async () => {
+      replies.set(e.overview, profile());
+      await open();
+      expect(section()).toBeNull();
     });
   });
 

@@ -20,6 +20,32 @@ export const capturedLearnerProfile = {
       notStarted: 3,
       overdue: 1,
     },
+    paths: [
+      {
+        pathId: 1,
+        name: 'A Nhập môn Core Banking',
+        state: 'in_progress',
+        stagesDone: 1,
+        stagesTotal: 3,
+        currentStageName: 'Chặng 2',
+        currentStageDueAt: '2026-12-27T07:51:14.487360Z',
+        overdue: true,
+        requiredDone: 1,
+        requiredTotal: 4,
+      },
+      {
+        pathId: 3,
+        name: 'C Chờ mở chặng tiếp',
+        state: 'in_progress',
+        stagesDone: 1,
+        stagesTotal: 3,
+        currentStageName: null,
+        currentStageDueAt: null,
+        overdue: false,
+        requiredDone: 1,
+        requiredTotal: 4,
+      },
+    ],
   },
   withoutUnit: {
     generatedAt: '2026-12-29T07:02:50.264012900Z',
@@ -35,6 +61,7 @@ export const capturedLearnerProfile = {
       notStarted: 0,
       overdue: 0,
     },
+    paths: [],
   },
   courses: {
     items: [

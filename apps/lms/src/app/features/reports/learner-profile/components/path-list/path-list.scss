@@ -1,0 +1,7 @@
+@use 'ui';
+
+.path-list {
+  &__late {
+    color: ui.color(danger);
+  }
+}

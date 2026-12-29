@@ -47,6 +47,10 @@
 
   <app-profile-course-list />
 
+  @if (store.paths$(); as paths) {
+  <app-profile-path-list [paths]="paths" />
+  }
+
   <app-profile-attempt-list />
 </div>
 }

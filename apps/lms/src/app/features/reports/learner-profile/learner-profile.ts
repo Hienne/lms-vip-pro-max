@@ -13,6 +13,7 @@ import {
 } from '@lms/ui';
 import { ProfileAttemptList } from './components/attempt-list/attempt-list';
 import { ProfileCourseList } from './components/course-list/course-list';
+import { ProfilePathList } from './components/path-list/path-list';
 import { LearnerProfileStore } from './data-access/learner-profile.store';
 import { ProfileAttemptsStore } from './data-access/profile-attempts.store';
 import {
@@ -32,6 +33,7 @@ import {
     PageHeader,
     ProfileAttemptList,
     ProfileCourseList,
+    ProfilePathList,
     RouterLink,
     Skeleton,
     Stat,

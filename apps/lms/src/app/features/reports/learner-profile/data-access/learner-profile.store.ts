@@ -44,6 +44,11 @@ export class LearnerProfileStore {
   readonly origin = profileOrigin(inject(Router));
 
   readonly profile$ = this.profileData.value;
+  /** Undefined when the person follows no Lộ trình học: the part is then left out. */
+  readonly paths$ = computed(() => {
+    const paths = this.profile$()?.paths;
+    return paths?.length ? paths : undefined;
+  });
   readonly isLoading$ = this.profileData.isLoading;
   readonly error$ = this.profileData.error;
   /** Every part is refused on its own, so a person who moves while the page is open closes all of it. */

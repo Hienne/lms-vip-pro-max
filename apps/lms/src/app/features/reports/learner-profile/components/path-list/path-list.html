@@ -1,0 +1,49 @@
+<ui-section-card title="Lộ trình học">
+  <div uiTableWrap>
+    <table uiTable responsive>
+      <caption class="sr-only">
+        Các lộ trình đang theo hoặc đã xong
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Lộ trình</th>
+          <th scope="col">Chặng đã xong</th>
+          <th scope="col">Chặng hiện tại</th>
+          <th scope="col">Hạn của chặng</th>
+          <th scope="col">Khóa bắt buộc đã xong</th>
+          <th scope="col">Trạng thái</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (path of paths(); track path.pathId) {
+        <tr>
+          <td data-label="Lộ trình">
+            <span uiTablePrimary>{{ path.name }}</span>
+          </td>
+          <td uiTableCell nowrap data-label="Chặng đã xong">
+            {{ path.stagesDone }}/{{ path.stagesTotal }}
+          </td>
+          <td data-label="Chặng hiện tại">
+            {{ path.currentStageName ?? '—' }}
+          </td>
+          <td uiTableCell nowrap data-label="Hạn của chặng">
+            <span [class.path-list__late]="path.overdue"
+              >{{ path.currentStageDueAt | fmtDate }}</span
+            >
+          </td>
+          <td uiTableCell nowrap data-label="Khóa bắt buộc đã xong">
+            {{ path.requiredDone }}/{{ path.requiredTotal }}
+          </td>
+          <td uiTableCell nowrap data-label="Trạng thái">
+            <app-course-status
+              dot
+              [status]="path.state"
+              [overdue]="path.overdue"
+            />
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ui-section-card>

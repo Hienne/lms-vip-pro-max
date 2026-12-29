@@ -15,6 +15,21 @@ export const LearnerProfileCountsSchema = z.object({
 });
 export type LearnerProfileCounts = z.infer<typeof LearnerProfileCountsSchema>;
 
+/** One path as its learner sees it. No current stage once it is done, or until the next one opens. */
+export const LearnerProfilePathSchema = z.object({
+  pathId: z.number().int(),
+  name: z.string(),
+  state: LearningStatusSchema,
+  stagesDone: z.number().int(),
+  stagesTotal: z.number().int(),
+  currentStageName: z.string().nullable(),
+  currentStageDueAt: BackendDateTimeSchema.nullable(),
+  overdue: z.boolean(),
+  requiredDone: z.number().int(),
+  requiredTotal: z.number().int(),
+});
+export type LearnerProfilePath = z.infer<typeof LearnerProfilePathSchema>;
+
 /** Who the person is now, and the figures of everything they studied. */
 export const LearnerProfileSchema = z.object({
   generatedAt: BackendDateTimeSchema,
@@ -24,6 +39,8 @@ export const LearnerProfileSchema = z.object({
   teamName: z.string().nullable(),
   accountStatus: AccountStatusSchema,
   counts: LearnerProfileCountsSchema,
+  /** The Lộ trình học they follow or have finished; those they may only look at are left out. */
+  paths: z.array(LearnerProfilePathSchema),
 });
 export type LearnerProfile = z.infer<typeof LearnerProfileSchema>;
 

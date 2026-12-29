@@ -15,6 +15,7 @@ import {
   type AccountStatus,
   type LearnerProfileAttempt,
   type LearnerProfileCourse,
+  type LearnerProfilePath,
   type LearningReportEnrollmentRow,
   type LearningStatus,
   feedbackEndpoints,
@@ -1764,6 +1765,25 @@ export class LearningBackend {
         notStarted,
         overdue,
       },
+      paths: (learningPathFixtures[person.userId] ?? [])
+        .filter((path) => path.own)
+        .map((path): LearnerProfilePath => {
+          const current = path.stages.find((stage) => stage.state === 'open');
+          return {
+            pathId: path.pathId,
+            name: path.name,
+            state: path.state,
+            stagesDone: path.stages.filter(
+              (stage) => stage.state === 'completed',
+            ).length,
+            stagesTotal: path.stages.length,
+            currentStageName: current?.name ?? null,
+            currentStageDueAt: current?.dueAt ?? null,
+            overdue: current?.overdue ?? false,
+            requiredDone: path.requiredDone,
+            requiredTotal: path.requiredTotal,
+          };
+        }),
     });
   }
 
