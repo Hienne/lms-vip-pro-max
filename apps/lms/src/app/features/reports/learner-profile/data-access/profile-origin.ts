@@ -1,13 +1,13 @@
 import type { Router, UrlTree } from '@angular/router';
 import { z } from 'zod';
 
-/** The navigation state a link to "Hồ sơ học tập" carries: the report's URL, filters included. */
+/** The navigation state a link to "Hồ sơ học tập" carries: the URL of its page, filters included. */
 export interface ProfileLinkState {
   readonly from: string;
 }
 
 const StateSchema = z.object({
-  from: z.string().regex(/^\/reports(?=[/?]|$)/),
+  from: z.string().regex(/^\/(reports(?=[/?]|$)|admin\/users\/[^/?]+$)/),
 });
 
 const REPORT = '/reports/progress?view=learners';
@@ -19,10 +19,17 @@ const REPORT = '/reports/progress?view=learners';
 export function profileOrigin(router: Router): {
   readonly state: ProfileLinkState;
   readonly link: UrlTree;
+  readonly label: string;
 } {
   const parsed = StateSchema.safeParse(
     router.currentNavigation()?.extras.state ?? history.state,
   );
   const state = parsed.success ? parsed.data : { from: REPORT };
-  return { state, link: router.parseUrl(state.from) };
+  return {
+    state,
+    link: router.parseUrl(state.from),
+    label: state.from.startsWith('/admin')
+      ? 'Về trang người dùng'
+      : 'Về báo cáo',
+  };
 }

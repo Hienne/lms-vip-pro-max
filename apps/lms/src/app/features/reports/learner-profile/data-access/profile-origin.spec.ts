@@ -14,8 +14,17 @@ describe('profileOrigin', () => {
     expect(originOf({ from })).toBe(from);
   });
 
+  it('is the user page when the link was there', () => {
+    history.replaceState({ from: '/admin/users/000004' }, '');
+    const origin = profileOrigin(TestBed.inject(Router));
+    expect(origin.link.toString()).toBe('/admin/users/000004');
+    expect(origin.label).toBe('Về trang người dùng');
+  });
+
   it.each([
     [null],
+    [{ from: '/admin/users' }],
+    [{ from: '/admin/users/1/edit' }],
     [{ from: 'https://example.com/reports' }],
     [{ from: '//example.com/reports' }],
     [{ from: '/reportsx' }],

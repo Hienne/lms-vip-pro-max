@@ -30,12 +30,21 @@
       >
     </div>
   </div>
-  @if (detail.editable) {
+  @if (detail.editable || store.canOpenReports$()) {
   <div class="row">
+    @if (store.canOpenReports$()) {
+    <a
+      uiButton
+      [routerLink]="['/reports/learners', user.userId]"
+      [state]="{ from: '/admin/users/' + user.userId }"
+      >Xem hồ sơ học tập</a
+    >
+    } @if (detail.editable) {
     <button uiButton (click)="editorStore.edit(user)">
       <ui-icon name="pen-line" size="sm" />Sửa
     </button>
-    @if (!store.isSelf$()) { @if (user.status === 'active') {
+    } @if (detail.editable && !store.isSelf$()) { @if (user.status === 'active')
+    {
     <button
       uiButton
       variant="ghost"
@@ -172,149 +181,11 @@
       </div>
     </div>
 
-    <div uiTabPanel="courses">
-      @if (store.courses$(); as courses) { @if (courses.length) {
-      <div uiTableWrap>
-        <table uiTable responsive>
-          <caption class="sr-only">
-            Khóa học được giao
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Khóa học</th>
-              <th scope="col">Tiến độ</th>
-              <th scope="col">Trạng thái</th>
-              <th scope="col">Hạn</th>
-              <th scope="col">Truy cập</th>
-              <th scope="col">Điểm cao nhất</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (course of courses; track course.id) {
-            <tr>
-              <td data-label="Khóa học">
-                <div uiTablePrimary>{{ course.title }}</div>
-                <div uiTableSub>
-                  {{ course.code }} · {{ course.required ? 'Bắt buộc' : 'Tự
-                  chọn' }}
-                </div>
-              </td>
-              <td data-label="Tiến độ">
-                <div class="user-detail__progress">
-                  <ui-progress [value]="course.pct" size="sm" />
-                  <span class="user-detail__pct">{{ course.pct }}%</span>
-                </div>
-              </td>
-              <td data-label="Trạng thái">
-                <app-course-status
-                  [status]="course.status"
-                  [overdue]="course.overdue"
-                />
-              </td>
-              <td data-label="Hạn">
-                <app-due-date
-                  [dueAt]="course.dueAt"
-                  [done]="course.status === 'completed'"
-                />
-              </td>
-              <td data-label="Truy cập">
-                @if (course.lastAccessAt) { {{ course.lastAccessAt | fmtRelative
-                }} } @else { — }
-              </td>
-              <td data-label="Điểm cao nhất">
-                @if (course.quiz && course.quiz.best !== null) { {{
-                course.quiz.best }}%
-                <span uiTableSub
-                  >{{ course.quiz.attempts }}/{{ course.quiz.maxAttempts }}
-                  lượt</span
-                >
-                } @else { — }
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      } @else {
-      <ui-empty variant="inline" title="Chưa được giao khóa học" />
-      } } @else {
-      <span uiSpinner></span>
-      }
-    </div>
-
-    <div uiTabPanel="attempts">
-      @if (store.attempts$(); as attempts) { @if (attempts.length) {
-      <div uiTableWrap>
-        <table uiTable responsive>
-          <caption class="sr-only">
-            Lịch sử thi
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Bài kiểm tra</th>
-              <th scope="col">Ngày</th>
-              <th scope="col">Điểm</th>
-              <th scope="col">Kết quả</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (attempt of attempts; track attempt.id) {
-            <tr>
-              <td data-label="Bài kiểm tra">
-                <!-- The result route is keyed by the attempt; the quiz segment is not used. -->
-                <a
-                  uiTablePrimary
-                  [routerLink]="['/quiz', 'x', 'result', attempt.id]"
-                  >{{ attempt.title }}</a
-                >
-              </td>
-              <td data-label="Ngày">{{ attempt.at | fmtDatetime }}</td>
-              <td data-label="Điểm">
-                <strong class="user-detail__pct">{{ attempt.score }}%</strong>
-              </td>
-              <td data-label="Kết quả">
-                <span uiBadge [tone]="attempt.passed ? 'success' : 'danger'"
-                  >{{ attempt.passed ? 'Đạt' : 'Chưa đạt' }}</span
-                >
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      } @else {
-      <ui-empty variant="inline" title="Chưa có lần thi" />
-      } } @else {
-      <span uiSpinner></span>
-      }
-    </div>
-
     @if (store.canAdjustXp$()) {
     <div uiTabPanel="xp">
       <app-xp-adjust-form />
     </div>
     }
-
-    <div uiTabPanel="audit">
-      @if (store.audit$(); as audit) { @if (audit.length) {
-      <ul uiList>
-        @for (entry of audit; track entry.id) {
-        <li uiListItem>
-          <span uiListIcon><ui-icon name="history" size="sm" /></span>
-          <span class="grow"
-            >{{ entry.detail }} —
-            <span class="user-detail__meta">{{ entry.target }}</span></span
-          >
-          <span class="user-detail__meta">{{ entry.at | fmtDatetime }}</span>
-        </li>
-        }
-      </ul>
-      } @else {
-      <ui-empty variant="inline" title="Chưa có hoạt động" />
-      } } @else {
-      <span uiSpinner></span>
-      }
-    </div>
   </ui-tabs>
 </section>
 } @else {

@@ -12,14 +12,16 @@
   description="Người này có thể đã chuyển sang nhóm khác."
   [headingLevel]="1"
 >
-  <a uiButton variant="primary" [routerLink]="store.origin.link">Về báo cáo</a>
+  <a uiButton variant="primary" [routerLink]="store.origin.link"
+    >{{ store.origin.label }}</a
+  >
 </ui-empty>
 } @else {
 <div class="learner-profile">
   @if (store.profile$(); as person) {
   <ui-page-header [title]="person.fullName" [description]="store.identity$()">
     <a slot="actions" uiButton [routerLink]="store.origin.link"
-      ><ui-icon name="chevron-left" size="sm" />Về báo cáo</a
+      ><ui-icon name="chevron-left" size="sm" />{{ store.origin.label }}</a
     >
   </ui-page-header>
 

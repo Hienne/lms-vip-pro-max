@@ -1,8 +1,8 @@
-import type { AuditEntry, Role, UserAttempt, UserCourse } from '@lms/contracts';
+import type { Role } from '@lms/contracts';
 import { refusal } from '../error-envelopes';
 import { SEED_FUNCTIONS, SEED_GRANTS, SEED_ROLES } from '../backend/seed';
 
-// The mock-only admin data: the role editor and the courses, attempts and activity tabs of a user.
+// The mock-only admin data: the role editor.
 // Ported from lms-mockup/src/api/admin.js and re-keyed to the backend seed: the roles are the
 // backend's five, whose screens are its `role_functions`, plus one custom role to edit.
 
@@ -35,73 +35,6 @@ export const roleFixtures: readonly Role[] = [
     menus: ['PROFILE', 'COURSE_MANAGEMENT', 'QUESTION_BANK', 'REPORTING'],
     locked: false,
     userCount: 0,
-  },
-];
-
-export const userCourseFixtures: readonly UserCourse[] = [
-  {
-    id: 'c4',
-    code: 'HN-101',
-    title: 'Văn hóa doanh nghiệp & quy chế nội bộ',
-    required: true,
-    pct: 100,
-    status: 'completed',
-    overdue: false,
-    dueAt: '2026-10-13T17:00:00.000Z',
-    lastAccessAt: '2026-10-08T14:00:00.000Z',
-    quiz: null,
-  },
-  {
-    id: 'c1',
-    code: 'NV-101',
-    title: 'Tổng quan hệ thống Core Banking',
-    required: true,
-    pct: 62,
-    status: 'failed',
-    overdue: false,
-    dueAt: '2026-10-27T17:00:00.000Z',
-    lastAccessAt: '2026-10-14T14:00:00.000Z',
-    quiz: { best: 60, attempts: 2, maxAttempts: 3 },
-  },
-  {
-    id: 'c2',
-    code: 'VH-201',
-    title: 'Quy trình quản lý thay đổi (Change Management)',
-    required: true,
-    pct: 0,
-    status: 'not_started',
-    overdue: false,
-    dueAt: '2026-11-02T17:00:00.000Z',
-    lastAccessAt: null,
-    quiz: null,
-  },
-];
-
-export const userAttemptFixtures: readonly UserAttempt[] = [
-  {
-    id: 'at2',
-    title: 'Kiểm tra cuối khóa: Tổng quan Core Banking',
-    score: 60,
-    passed: false,
-    at: '2026-10-14T14:12:00.000Z',
-  },
-  {
-    id: 'at1',
-    title: 'Kiểm tra cuối khóa: Tổng quan Core Banking',
-    score: 50,
-    passed: false,
-    at: '2026-10-12T14:12:00.000Z',
-  },
-];
-
-export const userAuditFixtures: readonly AuditEntry[] = [
-  {
-    id: 'au7',
-    at: '2026-10-15T09:00:00.000Z',
-    userId: '000004',
-    action: 'login',
-    target: 'Phiên đăng nhập',
-    detail: 'Đăng nhập thành công',
   },
 ];
 

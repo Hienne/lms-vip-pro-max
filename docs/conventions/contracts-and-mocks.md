@@ -334,8 +334,7 @@ document. Two switches in `AppConfig` choose, per endpoint, who answers:
 
 - **`mockApi`: endpoints the backend lacks (`served: 'mock'`).** `mockApiInterceptor`
   (`core/dev/mock-api/`) reads the request's `ENDPOINT` tag and, for an endpoint declared
-  `served: 'mock'` (`adminOrgEndpoints`: the role CRUD screen and the user-detail
-  Courses/Attempts/Activity tabs; `shellEndpoints.navCounts`), has `MockBackend` answer it. A
+  `served: 'mock'` (`adminOrgEndpoints`: the role CRUD screen; `shellEndpoints.navCounts`), has `MockBackend` answer it. A
   store asks `EndpointClient.isServed(endpoint)` whether the build can answer an endpoint instead
   of reading `mockApi`, and a menu group lists the endpoints it `requires`: while one is not
   served the function is left out of the user's menus. These endpoints are not on the backend yet.
@@ -591,8 +590,8 @@ to `instructorFeedback`. Deploy the backend first; existing databases also need 
 Hồ sơ học tập (`learnerProfileEndpoints`, `/reports/learners/:userId`): everything one person studies, read-only, for whoever
 has a report grant that covers the person's **present** unit or Nhóm (ADR 0008). The figures can therefore differ from the
 reports, which follow the Nhóm at enrolment. No report grant answers 403; an unknown code and someone out of scope answer the
-same `LEARNING-NOT_FOUND`, and the page must not try to tell them apart. A link to the page passes the report's URL in the
-navigation state (`ProfileLinkState`), so the way back restores the filters and no name reaches the URL. Deploy the backend
+same `LEARNING-NOT_FOUND`, and the page must not try to tell them apart. A link to the page passes its own URL (a report or the
+user page) in the navigation state (`ProfileLinkState`), so the way back restores the filters and no name reaches the URL. Deploy the backend
 first.
 
 Secondary aliases: catalog/saved/paths -> COURSE_LEARNING; leaderboard/certificates ->
@@ -602,8 +601,8 @@ items. Normal profile and notifications remain available to signed-in users.
 SUPER_ADMIN is not an unconditional FE bypass and no real grants were assigned.
 
 Remaining contract gaps: role-definition CRUD (role assignment is already real),
-personal notes/bookmarks, old training aggregates, and admin user
-learning/activity tabs remain mock proposals. In addition, the assignment target
+personal notes/bookmarks and old training aggregates remain mock proposals; a user's
+activity log has no screen and no contract. In addition, the assignment target
 picker currently reads admin-only identity lists: an INSTRUCTOR without identity
 administration can be denied despite having assignment scope. This requires a
 scoped, read-only learning target lookup contract; **do not grant ADMIN or relax

@@ -40,7 +40,7 @@ export class LearnerProfileStore {
     { params: () => this.userId() },
   );
 
-  /** The report the reader came from, with its filters. */
+  /** The report, with its filters, or the user page the reader came from. */
   readonly origin = profileOrigin(inject(Router));
 
   readonly profile$ = this.profileData.value;

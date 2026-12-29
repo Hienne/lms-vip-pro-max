@@ -1,6 +1,6 @@
 import type { MockInstance } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { identityEndpoints, learnerEndpoints } from '@lms/contracts';
 import { SEED_USERS } from '@lms/mocks';
@@ -172,14 +172,42 @@ describe('UserDetail', () => {
     expect(document.body.textContent).toContain('Đã cấp vai trò');
   });
 
-  it('offers the courses, attempts and activity tabs only on the mock API', async () => {
+  it('has only the account tabs and leads to what the user studies', async () => {
     await open('000004');
-    expect(tab('Khóa học được giao')).toBeTruthy();
-    expect(tab('Lịch sử thi')).toBeTruthy();
-    expect(tab('Hoạt động')).toBeTruthy();
-    tab('Khóa học được giao').click();
+    expect(
+      Array.from(el.querySelectorAll('[role="tab"]')).map((t) =>
+        t.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual([
+      'Thông tin',
+      expect.stringContaining('Vai trò & quyền'),
+      'Điều chỉnh XP',
+    ]);
+    const link = Array.from(el.querySelectorAll('a')).find(
+      (a) => a.textContent?.trim() === 'Xem hồ sơ học tập',
+    );
+    link?.click();
+    const router = TestBed.inject(Router);
+    await vi.waitFor(
+      () => expect(router.url).toBe('/reports/learners/000004'),
+      { timeout: 20_000 },
+    );
     await settle();
-    expect(text()).toContain('Khóa học được giao');
+    const back = Array.from(
+      harness.routeNativeElement?.querySelectorAll('a') ?? [],
+    ).find((a) => a.textContent?.trim() === 'Về trang người dùng');
+    expect(back?.getAttribute('href')).toBe('/admin/users/000004');
+  });
+
+  it('offers no link to someone who may not open the reports', async () => {
+    await open('000004');
+    fakeSession().user.update((user) => ({
+      ...user!,
+      menus: user!.menus.filter((menu) => menu !== 'REPORTING'),
+    }));
+    await settle();
+    expect(text()).not.toContain('Xem hồ sơ học tập');
+    expect(button(el, 'Sửa')).toBeTruthy();
   });
 
   describe('the XP correction', () => {
@@ -251,33 +279,5 @@ describe('UserDetail', () => {
 
       expect(tab('Điều chỉnh XP')).toBeUndefined();
     });
-  });
-});
-
-describe('UserDetail against the backend only', () => {
-  it('hides the tabs that have no backend endpoint yet', async () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideMockBackendHttp(),
-        provideAppConfig(
-          parseAppConfig(testAppConfig({ mockApi: false, mockBackend: true })),
-        ),
-        provideRouter(createAppRoutes({ devTools: true })),
-        { provide: SessionStore, useClass: FakeSessionStore },
-      ],
-    });
-    signInToMockBackend('super.admin');
-    fakeSession().user.set(seedProfile('000001'));
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/admin/users/000004');
-    TestBed.tick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    TestBed.tick();
-    const el = harness.routeNativeElement as HTMLElement;
-    const labels = Array.from(el.querySelectorAll('[role="tab"]')).map((t) =>
-      t.textContent?.trim(),
-    );
-    expect(labels.join('|')).toContain('Thông tin');
-    expect(labels.join('|')).not.toContain('Lịch sử thi');
   });
 });

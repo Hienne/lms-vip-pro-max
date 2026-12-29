@@ -27,18 +27,6 @@
     @include ui.text(sm, muted);
   }
 
-  &__progress {
-    display: flex;
-    flex-direction: column;
-    gap: ui.space(1);
-    min-width: 110px;
-  }
-
-  &__pct {
-    @include ui.text(xs);
-    @include ui.num;
-  }
-
   &__role {
     padding: ui.space(5);
   }

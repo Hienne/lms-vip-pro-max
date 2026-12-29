@@ -62,7 +62,7 @@
     "text-xs": 1
   },
   "apps/lms/src/app/features/admin-org/user-detail/user-detail.scss": {
-    "text-xs": 3
+    "text-xs": 2
   },
   "apps/lms/src/app/features/admin-org/users/components/access-requests/reset-password-dialog.scss": {
     "own-font": 2
