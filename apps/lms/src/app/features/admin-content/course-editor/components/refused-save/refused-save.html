@@ -1,0 +1,62 @@
+<ui-alert tone="warning" [heading]="heading()">
+  <p class="refused-save__line">
+    @if (refused().at; as at) { Lúc {{ at | fmtDatetime }}. } @if
+    (refused().kept) { Trang đang hiện bản mới. Bản của bạn vẫn được giữ, chưa
+    lưu. } @else { Thay đổi của bạn chưa được lưu và vẫn còn trên trang này. }
+  </p>
+  @if (changedTitles(); as titles) {
+  <p class="refused-save__line">
+    Bài bạn đã sửa hoặc thêm: {{ titles }}. @if (!hasDraft()) { Mở bản nháp mới
+    để thêm lại. }
+  </p>
+  } @if (others(); as fields) {
+  <p class="refused-save__line">
+    Phần không chuyển sang bản mới được, bạn cần nhập lại: {{ fields }}.
+  </p>
+  }
+  <div uiAlertAction class="refused-save__actions">
+    @if (!hasDraft()) {
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="primary"
+      [disabled]="busy()"
+      (click)="openDraft.emit()"
+    >
+      Mở bản nháp mới
+    </button>
+    } @else if (changedTitles()) {
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="primary"
+      [disabled]="busy()"
+      (click)="keepMine.emit()"
+    >
+      Giữ bản của tôi thành bài mới
+    </button>
+    } @if (refused().kept) {
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      [disabled]="busy()"
+      (click)="discardMine.emit()"
+    >
+      {{ changedTitles() ? 'Bỏ bản của tôi' : 'Đã hiểu' }}
+    </button>
+    } @else {
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      [disabled]="busy()"
+      (click)="viewLatest.emit()"
+    >
+      Xem bản mới
+    </button>
+    }
+  </div>
+</ui-alert>

@@ -43,6 +43,7 @@ import {
   FLOW_KIND_LABEL,
   FLOW_WEBGL,
 } from '../../../../../shared/flow/flow-support';
+import { FlowDigest } from '../flow-digest/flow-digest';
 import { FlowEditorStore } from './data-access/flow-editor.store';
 import { FlowStepForm } from './flow-step-form/flow-step-form';
 
@@ -72,6 +73,7 @@ const DRAG_TYPE = 'application/x-flow-kind';
     SectionCard,
     Select,
     FlowCanvas,
+    FlowDigest,
     FlowPlayerBar,
     FlowStepForm,
   ],

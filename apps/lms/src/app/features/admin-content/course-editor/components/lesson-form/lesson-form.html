@@ -413,6 +413,7 @@
       </ui-field>
       } @switch (block().value().blockType) { @case ('text') {
       <ui-field label="Nội dung bài học">
+        @if (formerEditor && slotOf(block().value().id).mode === 'off') {
         <app-lesson-text-editor
           [formField]="block.body"
           [format]="block.bodyFormat().value()"
@@ -422,6 +423,20 @@
           (uploadingChange)="inlineUploading(block().value().key, $event)"
           (valueChange)="block.bodyFormat().value.set('html')"
         />
+        } @else {
+        <app-lesson-rich-text
+          [formField]="block.body"
+          [slot]="slotOf(block().value().id)"
+          [others]="others()"
+          (retry)="live.retry(block().value().id ?? 0)"
+          [format]="block.bodyFormat().value()"
+          [ownerOrgId]="store.ownerOrgId$()"
+          [assets]="block.assets().value()"
+          (imageAdded)="imageAdded(block().value().key, $event)"
+          (uploadingChange)="inlineUploading(block().value().key, $event)"
+          (valueChange)="block.bodyFormat().value.set('html')"
+        />
+        }
       </ui-field>
 
       } @case ('process') {
@@ -437,19 +452,29 @@
         ></textarea>
       </ui-field>
       } @case ('flow') { @if (block.flow().value(); as flow) {
-      <app-flow-editor
-        [flow]="flow"
-        [reservedIds]="roleplayRefs(block.roleplay().value())"
-        (flowChange)="block.flow().value.set($event)"
-      />
-      <app-roleplay-editor
+      <app-flow-part
+        #part
         [flow]="flow"
         [roleplay]="block.roleplay().value()"
-        [courseId]="store.courseId$()"
-        [mustFinish]="block.completionMode().value() === 'roleplay'"
-        (roleplayChange)="setRoleplay(block().value().key, $event)"
-        (mustFinishChange)="block.completionMode().value.set($event ? 'roleplay' : 'manual')"
-      />
+        [blockId]="block().value().id"
+        [courseId]="resultsOf()"
+      >
+        @if (part.editable()) {
+        <app-flow-editor
+          [flow]="flow"
+          [reservedIds]="roleplayRefs(block.roleplay().value())"
+          (flowChange)="block.flow().value.set($event)"
+        />
+        <app-roleplay-editor
+          [flow]="flow"
+          [roleplay]="block.roleplay().value()"
+          [courseId]="resultsOf()"
+          [mustFinish]="block.completionMode().value() === 'roleplay'"
+          (roleplayChange)="setRoleplay(block().value().key, $event)"
+          (mustFinishChange)="block.completionMode().value.set($event ? 'roleplay' : 'manual')"
+        />
+        }
+      </app-flow-part>
       } } @case ('image') {
       <ui-field label="Chú thích hình">
         <input uiInput [formField]="block.body" />

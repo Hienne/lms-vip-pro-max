@@ -13,7 +13,7 @@ import {
   type QuizDetailV1,
   type QuizSummary,
 } from '@lms/contracts';
-import { finalize } from 'rxjs';
+import { finalize, switchMap } from 'rxjs';
 import { invalidation } from '../../../../../../core/data-access/invalidation';
 import { serverData } from '../../../../../../core/data-access/server-data';
 import { serverMutation } from '../../../../../../core/data-access/server-mutation';
@@ -21,7 +21,6 @@ import { EndpointClient } from '../../../../../../core/http/endpoint-client';
 import { SessionStore } from '../../../../../../core/session/session.store';
 import {
   toCreateCourseCommand,
-  toSaveDraftCommand,
   type CourseDraftValue,
 } from '../../../course-draft';
 import {
@@ -46,6 +45,8 @@ export class CourseExamStore {
   private readonly state = {
     formOpen: signal(false),
     creating: signal(false),
+    /** The exam the open form began from: a colleague's exam never takes its place. */
+    opened: signal<QuizSummary | undefined>(undefined),
     importOpen: signal(false),
     draft: signal<Signal<CourseDraftValue> | null>(null),
     afterSaveStep: signal<number | undefined>(undefined),
@@ -59,7 +60,9 @@ export class CourseExamStore {
       undefined,
   );
   readonly programName$ = computed(
-    () => this.editor.programs$().find((p) => p.id === this.programId$())?.name,
+    () =>
+      this.editor.programs$().find((p) => p.id === this.programId$())?.name ??
+      this.editor.course$()?.authoring?.programName,
   );
   private readonly source = computed(() => {
     const programId = this.programId$();
@@ -94,21 +97,31 @@ export class CourseExamStore {
     {
       params: () =>
         this.state.formOpen() && !this.state.creating()
-          ? this.exam$()?.id
+          ? this.state.opened()?.id
           : undefined,
     },
   );
   private readonly saveMutation = serverMutation(
     (input: { value: ExamFormValue; detail?: QuizDetailV1 }) => {
-      const command = this.command(input.value, input.detail);
+      const save$ = this.editor.isCreate$()
+        ? this.client.call(assessmentV1Endpoints.saveCourseExam, {
+            body: this.createCommand(input.value),
+          })
+        : this.editor
+            .saveStructureFirst()
+            .pipe(
+              switchMap(() =>
+                this.editor.saveDraftExam(
+                  this.examCommand(input.value, input.detail),
+                ),
+              ),
+            );
       this.editor.setExamSaving(true);
-      return this.client
-        .call(assessmentV1Endpoints.saveCourseExam, { body: command })
-        .pipe(finalize(() => this.editor.setExamSaving(false)));
+      return save$.pipe(finalize(() => this.editor.setExamSaving(false)));
     },
     {
       errors: 'alert',
-      success: () => 'Đã lưu khóa học và bài kiểm tra',
+      success: () => 'Đã lưu bài kiểm tra',
       onSuccess: (saved) => {
         this.editor.setExamSaving(false);
         this.editor.setExamEditing(false);
@@ -119,6 +132,19 @@ export class CourseExamStore {
       },
     },
   );
+  /** Somebody else saved the exam while its form is open here. */
+  readonly changedByOthers$ = computed(() => {
+    const opened = this.state.opened();
+    const now = this.exam$();
+    return (
+      this.state.formOpen() &&
+      !this.state.creating() &&
+      !this.isSaving$() &&
+      !!opened &&
+      !!now &&
+      (opened.id !== now.id || opened.rowVersion !== now.rowVersion)
+    );
+  });
   readonly formOpen$ = this.state.formOpen.asReadonly();
   readonly creating$ = this.state.creating.asReadonly();
   readonly importOpen$ = this.state.importOpen.asReadonly();
@@ -176,6 +202,7 @@ export class CourseExamStore {
   openForm(): void {
     this.saveMutation.reset();
     this.state.creating.set(false);
+    this.state.opened.set(this.exam$());
     this.editor.setExamEditing(true);
     this.state.formOpen.set(true);
   }
@@ -228,17 +255,14 @@ export class CourseExamStore {
     this.editor.reloadQuizzes();
   }
 
-  private command(
-    value: ExamFormValue,
-    detail?: QuizDetailV1,
-  ): CourseExamCommand {
+  /** A course that is not stored yet: the exam is saved with it, in one call. */
+  private createCommand(value: ExamFormValue): CourseExamCommand {
     const valueOfDraft = this.draft();
     const cover = this.editor.uploads$()[COVER_KEY];
     const draft =
       valueOfDraft && cover?.state === 'done' && cover.asset
         ? { ...valueOfDraft, coverAssetId: cover.asset.assetId }
         : valueOfDraft;
-    const course = this.editor.course$();
     const ownerOrgId = this.editor.ownerOrgId$();
     if (
       !draft ||
@@ -251,35 +275,39 @@ export class CourseExamStore {
       throw new Error(
         'Hoàn thiện tên, mã, chương trình và mức độ khóa học ở bước Thông tin cơ bản.',
       );
+    return {
+      course: toCreateCourseCommand(draft, draft.code, ownerOrgId),
+      quiz: { ...toNewQuizRequest(1, value), courseId: undefined },
+      pool: this.pool(value),
+    };
+  }
+
+  /** The exam of a stored course: a draft quiz is changed in place, any other gets a new draft. */
+  private examCommand(value: ExamFormValue, detail?: QuizDetailV1) {
+    const courseId = this.editor.course$()?.course.id ?? 0;
     const config = detail
       ? toUpdatedQuizRequest(detail, value)
-      : toNewQuizRequest(course?.course.id ?? 1, value);
+      : toNewQuizRequest(courseId, value);
+    const inPlace = detail?.quiz.status === 'DRAFT' ? detail.quiz : undefined;
+    return {
+      quizId: inPlace?.id ?? null,
+      expectedQuizVersion: inPlace?.rowVersion ?? null,
+      quiz: { ...config, courseId },
+      pool: this.pool(value, detail),
+    };
+  }
+
+  private pool(value: ExamFormValue, detail?: QuizDetailV1) {
     const ids = value.questionIds ?? this.questions$().map((q) => q.id);
     const points = new Map(
       detail?.pool.map((q) => [q.questionId, q.pointsOverride]),
     );
     return {
-      ...(course
-        ? {
-            courseId: course.course.id,
-            revisionId: course.revision.id,
-            draft: toSaveDraftCommand(draft, course.revision.rowVersion),
-          }
-        : { course: toCreateCourseCommand(draft, draft.code, ownerOrgId) }),
-      ...(detail?.quiz.status === 'DRAFT'
-        ? {
-            quizId: detail.quiz.id,
-            expectedQuizVersion: detail.quiz.rowVersion,
-          }
-        : {}),
-      quiz: { ...config, courseId: course?.course.id },
-      pool: {
-        items: ids.map((questionId, sortNo) => ({
-          questionId,
-          sortNo,
-          points: points.get(questionId) ?? null,
-        })),
-      },
+      items: ids.map((questionId, sortNo) => ({
+        questionId,
+        sortNo,
+        points: points.get(questionId) ?? null,
+      })),
     };
   }
 }

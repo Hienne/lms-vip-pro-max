@@ -18,16 +18,13 @@ import {
   type DraftingStepNumber,
 } from '@lms/contracts';
 import { confirm as confirmDialog } from '@lms/ui';
-import { catchError, firstValueFrom, map, throwError } from 'rxjs';
+import { toSaveStructureCommand } from '../draft-parts';
+import { catchError, firstValueFrom, identity, map, throwError } from 'rxjs';
 import { CourseDraftingStore } from '../../../../core/course-drafting/course-drafting.store';
 import { serverMutation } from '../../../../core/data-access/server-mutation';
 import { toAppError } from '../../../../core/errors/app-error';
 import { EndpointClient } from '../../../../core/http/endpoint-client';
-import {
-  toCreateCourseCommand,
-  toSaveDraftCommand,
-  type CourseDraftValue,
-} from '../course-draft';
+import { toCreateCourseCommand, type CourseDraftValue } from '../course-draft';
 import { CourseEditorStore, DUPLICATE_CODE } from './course-editor.store';
 import {
   fieldPatch,
@@ -59,22 +56,10 @@ export type DraftingHints = Partial<Record<keyof typeof EMPTY_HINTS, string>>;
 /** The steps the page confirms with "Đã chốt". */
 const CONFIRMABLE_STEPS: readonly DraftingStepNumber[] = [1, 2, 3, 4];
 
-/** The states a step is proposed again from ("Đề xuất lại"); a failed one is retried instead. */
-const PROPOSE_AGAIN_FROM: readonly DraftingStep['state'][] = [
-  'proposed',
-  'confirmed',
-];
-
 /** One write the page applies to its form model, numbered so each is applied once. */
 export interface QueuedPatch {
   readonly seq: number;
   readonly patch: FillPatch;
-}
-
-/** A step the assistant could not propose, with why, as the page shows it. */
-export interface FailedStepView {
-  readonly step: DraftingStepNumber;
-  readonly error: string;
 }
 
 /** What "Đã chốt" on step 3 sends beside the draft: the competency and the kept questions. */
@@ -98,7 +83,7 @@ export interface DraftingPageFacts {
 /** What a "Đã chốt" did: sent, opened the step it names, or refused for the reason the bar shows. */
 export type ConfirmOutcome = 'sent' | 'opened' | 'refused';
 
-/** One "Đề xuất lại", "Thử lại" or "Tự điền": the step of the session. */
+/** One "Đề xuất lại": the step of the session. */
 interface StepInput {
   readonly sessionId: number;
   readonly step: DraftingStepNumber;
@@ -107,6 +92,8 @@ interface StepInput {
 /** One "Đã chốt": the step and the page's values for it. */
 interface ConfirmInput extends StepInput {
   readonly body: ConfirmDraftingStepCommand;
+  /** The form as the step saves it, to give its new rows the ids they get. */
+  readonly sent: CourseDraftValue;
 }
 
 const positiveId = (value: string | null): number | undefined => {
@@ -119,8 +106,8 @@ const positiveId = (value: string | null): number | undefined => {
  * (`/admin/courses/new?session={id}`), a course's edit page the session that drafted it, resuming
  * at its current step. When a step's proposal arrives, its writes are queued one field at a time
  * ({@link queue$}) for the page to apply to its own form, the step locked meanwhile; the store keeps
- * what each field was given, so the page marks it "AI đề xuất" until the author changes it. It owns
- * the step commands ("Đã chốt", "Đề xuất lại", "Thử lại", "Tự điền", "Dừng") and their requests.
+ * what each field was given, so the page marks it "Đề xuất từ Trợ lý ngoài" until the author changes
+ * it. It owns the step commands ("Đã chốt", "Đề xuất lại", "Dừng") and their requests.
  * Provided by the editor page; the session itself is {@link CourseDraftingStore}'s.
  */
 @Injectable()
@@ -147,7 +134,7 @@ export class DraftingFillStore {
     reproposed: signal<readonly DraftingStepNumber[]>([]),
     /** The writes of the step being written, for the page to apply in order. */
     queue: signal<readonly QueuedPatch[]>([]),
-    /** What was written into each field, as JSON, for the "AI đề xuất" marker. */
+    /** What was written into each field, as JSON, for the "Đề xuất từ Trợ lý ngoài" marker. */
     written: signal<Partial<Record<FillField, string>>>({}),
     /** The line under each lesson the outline proposal wrote, by row key. */
     notes: signal<Readonly<Record<string, LessonNoteView>>>({}),
@@ -217,11 +204,15 @@ export class DraftingFillStore {
               this.codeTaken(input.body);
             return throwError(() => error);
           }),
+          'structure' in input.body
+            ? this.editor.noteRefused('structure')
+            : identity,
+          map((session) => ({ session, sent: input.sent })),
         ),
     {
       errors: 'alert',
       success: () => 'Đã chốt bước',
-      onSuccess: (session) => this.moveOn(session),
+      onSuccess: ({ session, sent }) => this.moveOn(session, sent),
     },
   );
 
@@ -231,18 +222,6 @@ export class DraftingFillStore {
         params: { sessionId: input.sessionId, step: input.step },
       }),
     { errors: 'toast', onSuccess: (session) => this.awaitAgain(session) },
-  );
-
-  private readonly manualMutation = serverMutation(
-    (input: StepInput) =>
-      this.client.call(draftingSessionEndpoints.manual, {
-        params: { sessionId: input.sessionId, step: input.step },
-      }),
-    {
-      errors: 'toast',
-      success: () => 'Bạn tự điền tiếp khóa học',
-      onSuccess: () => this.drafting.refresh(),
-    },
   );
 
   /**
@@ -270,7 +249,7 @@ export class DraftingFillStore {
   /** The page follows a session. */
   readonly attached$ = computed(() => this.sessionId$() !== undefined);
 
-  /** "Trợ lý đang soạn…": the server works on the step, or its fields are being written. */
+  /** The step waits for the Trợ lý ngoài's proposal, or its fields are being written. */
   readonly working$ = computed(() => {
     if (this.state.playing()) return true;
     const step = this.shownStep();
@@ -279,24 +258,17 @@ export class DraftingFillStore {
     );
   });
 
-  /** The step cannot be edited until the assistant finishes or is stopped. */
+  /** The step cannot be edited until its proposal is written or stopped. */
   readonly locked$ = this.working$;
 
-  /** A Trợ lý ngoài, not the in-house assistant, proposes this page's session. */
-  readonly external$ = computed(() => this.session()?.proposer === 'external');
-
   /** The document the Trợ lý ngoài reads on the author's machine, as it named it. */
-  readonly externalSourceName$ = computed(() =>
-    this.external$() ? (this.session()?.sourceName ?? null) : null,
-  );
+  readonly sourceName$ = computed(() => this.session()?.sourceName ?? null);
 
   /**
    * "Đang chờ Trợ lý ngoài đề xuất": the step shown waits for the Trợ lý ngoài's proposal. It
    * comes when the author asks the assistant on their machine, so no timer or progress is shown.
    */
-  readonly waitingExternal$ = computed(
-    () => this.external$() && this.working$() && !this.state.playing(),
-  );
+  readonly waiting$ = computed(() => this.working$() && !this.state.playing());
 
   /**
    * The step "Đã chốt" confirms: the session's current step while the page shows it and it is
@@ -318,7 +290,7 @@ export class DraftingFillStore {
 
   /**
    * The step shown can be proposed again ("Đề xuất lại"): it is the session's current step, it
-   * holds a proposal or was confirmed, the session is not over and nothing is being written.
+   * holds a proposal, the session is not over and nothing is being written.
    */
   readonly proposeAgainStep$ = computed((): DraftingStepNumber | null => {
     const session = this.session();
@@ -326,29 +298,14 @@ export class DraftingFillStore {
     return session?.status === 'active' &&
       step &&
       step.step === session.currentStep &&
-      PROPOSE_AGAIN_FROM.includes(step.state) &&
+      step.state === 'proposed' &&
       !this.working$()
       ? step.step
       : null;
   });
 
-  /** The step shown failed: its error, with "Thử lại" and "Tự điền". */
-  readonly failed$ = computed((): FailedStepView | null => {
-    const session = this.session();
-    const step = this.shownStep();
-    return session?.status === 'failed' && step?.state === 'failed'
-      ? {
-          step: step.step,
-          error:
-            step.error ?? session.error ?? 'Trợ lý không soạn được bước này.',
-        }
-      : null;
-  });
-
-  /** "Đề xuất lại", "Thử lại" or "Tự điền" is on its way. */
-  readonly isChanging$ = computed(
-    () => this.againMutation.isPending() || this.manualMutation.isPending(),
-  );
+  /** "Đề xuất lại" is on its way. */
+  readonly isChanging$ = this.againMutation.isPending;
 
   /**
    * The code the server proposes after the one confirmed was taken; the page offers it while its
@@ -441,14 +398,6 @@ export class DraftingFillStore {
     );
   });
 
-  /** The chat card's "Đã chốt" for a step of this page's session: the page confirms it. */
-  readonly confirmRequested$ = computed((): DraftingStepNumber | null => {
-    const request = this.drafting.confirmRequest$();
-    return request && request.sessionId === this.session()?.id
-      ? request.step
-      : null;
-  });
-
   /** A proposal arrived: writing it starts a timer, outside the signal graph. */
   private readonly playWhenReady = effect(() => {
     const step = this.ready();
@@ -510,14 +459,14 @@ export class DraftingFillStore {
 
   /**
    * Why "Đã chốt" cannot confirm the step shown yet, given what the page knows of its form: the
-   * assistant still writes it, a field of the step is invalid, a file still uploads, there is no
+   * proposal is awaited or being written, a field of the step is invalid, a file still uploads, there is no
    * unit to own a new course, or step 3's kept questions are not complete. Null when it can.
    */
   problemFor(
     facts: Pick<DraftingPageFacts, 'stepInvalid' | 'rulesProblem'>,
   ): string | null {
     if (this.locked$())
-      return 'Trợ lý đang soạn bước này. Chờ trợ lý soạn xong hoặc bấm Dừng.';
+      return 'Bước này đang chờ đề xuất. Chờ các trường được điền xong hoặc bấm Dừng.';
     if (facts.stepInvalid)
       return 'Còn trường chưa hợp lệ ở bước này. Sửa xong rồi bấm Đã chốt.';
     const coverUploading =
@@ -533,7 +482,7 @@ export class DraftingFillStore {
   }
 
   /**
-   * "Đã chốt" on the bar or on the chat's card: the step is confirmed with what the page holds
+   * "Đã chốt" on the bar: the step is confirmed with what the page holds
    * now. Step 1 sends the create command, so the server makes the draft course from it; step 2
    * the whole draft, as "Lưu nháp" saves it (lessons without content do not stop it); step 3 the
    * draft with the kept questions and their competency, which become a new final exam; step 4
@@ -553,13 +502,8 @@ export class DraftingFillStore {
     if (!body) return 'refused';
     this.player.cancel();
     this.setPlaying(false);
-    this.confirmMutation.run({ sessionId, step, body });
+    this.confirmMutation.run({ sessionId, step, body, sent: facts.value });
     return 'sent';
-  }
-
-  /** The page took the chat card's "Đã chốt". */
-  confirmRequestTaken(): void {
-    this.drafting.confirmRequestTaken();
   }
 
   /** "Dùng mã …": the code field takes the code the server proposed. */
@@ -570,14 +514,13 @@ export class DraftingFillStore {
 
   /**
    * "Đề xuất lại": the author agrees first, since what the step holds on the page is replaced.
-   * The server proposes only this step again, and its proposal replaces only this step's fields.
+   * Only this step waits for a new proposal, which replaces only this step's fields.
    */
   async proposeAgain(step: DraftingStepNumber): Promise<void> {
     if (this.proposeAgainStep$() !== step) return;
     // A Trợ lý ngoài proposes only when asked on the author's machine: the dialog says so.
-    const message = this.external$()
-      ? 'Bước này quay lại chờ đề xuất. Hãy nhắn Trợ lý ngoài (ví dụ Claude Code) đề xuất lại bước này; khi đề xuất mới tới, các trường của bước, kể cả phần bạn đã sửa, sẽ được thay. Các bước khác giữ nguyên.'
-      : 'Trợ lý soạn lại bước này từ tài liệu. Các trường của bước, kể cả phần bạn đã sửa, sẽ được thay bằng đề xuất mới. Các bước khác giữ nguyên.';
+    const message =
+      'Bước này quay lại chờ đề xuất. Hãy nhắn Trợ lý ngoài (ví dụ Claude Code) đề xuất lại bước này; khi đề xuất mới tới, các trường của bước, kể cả phần bạn đã sửa, sẽ được thay. Các bước khác giữ nguyên.';
     const agreed = await firstValueFrom(
       confirmDialog(this.dialog, {
         title: 'Đề xuất lại bước này?',
@@ -591,24 +534,7 @@ export class DraftingFillStore {
       this.againMutation.run({ sessionId, step });
   }
 
-  /** "Thử lại" on a failed step: the server proposes only this step again. */
-  retry(step: DraftingStepNumber): void {
-    const sessionId = this.session()?.id;
-    if (sessionId === undefined || this.failed$()?.step !== step) return;
-    this.againMutation.run({ sessionId, step });
-  }
-
-  /**
-   * "Tự điền" on a failed step: the assistant's part ends there and the author goes on by hand,
-   * saving with the page's own buttons.
-   */
-  fillByHand(step: DraftingStepNumber): void {
-    const sessionId = this.session()?.id;
-    if (sessionId === undefined || this.failed$()?.step !== step) return;
-    this.manualMutation.run({ sessionId, step });
-  }
-
-  /** "Dừng": nothing more is written, and the server stops if it still works on the step. */
+  /** "Dừng": nothing more is written, and the server stops waiting for the step's proposal. */
   stop(): void {
     const step = this.shownStep() ?? this.step();
     this.player.cancel();
@@ -651,11 +577,11 @@ export class DraftingFillStore {
         : null;
     }
     if (step === 4) return {};
-    const revision = this.editor.course$()?.revision;
-    if (!revision) return null;
-    const draft = toSaveDraftCommand(value, revision.rowVersion);
-    if (step === 2) return { draft };
-    return rules ? { draft, ...rules } : null;
+    const detail = this.editor.course$();
+    if (!detail) return null;
+    const structure = toSaveStructureCommand(value, detail);
+    if (step === 2) return { structure };
+    return rules ? { structure, ...rules } : null;
   }
 
   /** The server proposes another code: the field says "mã đã có" until the author takes it. */
@@ -666,7 +592,7 @@ export class DraftingFillStore {
   }
 
   /** Step 1 makes the draft course: the page then continues as its edit page, on the next step. */
-  private moveOn(session: DraftingSession): void {
+  private moveOn(session: DraftingSession, sent: CourseDraftValue): void {
     const next = session.currentStep - 1;
     // Confirmed questions are the course's exam now: the page keeps no draft of them.
     if (
@@ -679,8 +605,8 @@ export class DraftingFillStore {
     if (this.editor.isCreate$() && session.courseId !== null)
       this.editor.moveToCourse(session.courseId, next);
     else {
-      // The confirm saved the draft: the page reads it again (its version, the AI flag).
-      this.editor.reloadCourse();
+      // The confirm saved the structure: the page takes its ids and version, and the AI flag.
+      this.editor.followConfirmed(sent);
       this.editor.goToStep(next);
     }
     this.drafting.refresh();

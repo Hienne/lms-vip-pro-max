@@ -80,7 +80,7 @@ export class CourseInfo {
   /** False on a published revision: the objectives cannot be added or removed. */
   readonly editable = input(true);
   readonly ownerName = input('');
-  /** The fields that still hold what the assistant wrote: each shows "AI đề xuất". */
+  /** The fields that still hold what the assistant wrote: each shows its marker. */
   readonly suggested = input<ReadonlySet<FillField>>(new Set());
   /** What to say under a programme or module the assistant left empty. */
   readonly hints = input<DraftingHints>({});
@@ -133,6 +133,17 @@ export class CourseInfo {
     return entry && entry.state !== 'done' ? entry : undefined;
   });
 
+  /** The course's programme when this author's own list lacks it: a Người cùng soạn of another Nhóm. */
+  protected readonly outsideProgram = computed(() => {
+    const id = this.draft().programId().value();
+    const detail = this.store.course$();
+    return id &&
+      id === String(detail?.revision.programId) &&
+      !this.programs().some((program) => String(program.id) === id)
+      ? (detail?.authoring?.programName ?? null)
+      : null;
+  });
+
   protected readonly preview = computed((): CourseCardView => {
     const value = this.draft()().value();
     const totals = draftTotals(value);
@@ -144,7 +155,7 @@ export class CourseInfo {
       id: 'preview',
       title: value.title.trim() || 'Tên khóa học',
       required: value.defaultRequirement === 'mandatory',
-      domain: program?.name ?? 'Chương trình',
+      domain: program?.name ?? this.outsideProgram() ?? 'Chương trình',
       module: module?.name ?? value.code,
       minutes: totals.minutes,
       lessons: totals.lessons,

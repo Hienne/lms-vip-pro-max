@@ -50,7 +50,7 @@ import { REMIND_DAYS } from '../../../../data-access/publish-targets';
 })
 export class AssignRows {
   protected readonly store = inject(CourseEditorStore);
-  /** The rows a drafting session wrote, marked "AI đề xuất" until edited or step 4 is confirmed. */
+  /** The rows a drafting session wrote, marked as proposed until edited or step 4 is confirmed. */
   protected readonly fill = inject(DraftingFillStore, { optional: true });
   protected readonly typeLabel = TARGET_TYPE_LABEL;
   protected readonly remindDays = REMIND_DAYS;

@@ -23,7 +23,7 @@
   "
 >
   <div slot="actions" class="course-editor__head-state">
-    @if (editing?.course?.publishedRevisionId) {
+    @if (editing?.course?.publishedRevisionId && store.manages$()) {
     <a
       uiButton
       variant="secondary"
@@ -31,27 +31,16 @@
       [routerLink]="['/admin/courses', editing?.course?.id, 'follow-up']"
       >Theo dõi</a
     >
-    } @if (canDraftWithAssistant()) {
-    <!-- The picker opens in the button's own click, so the browser allows it. -->
-    <input
-      #sourcePicker
-      type="file"
-      class="sr-only"
-      tabindex="-1"
-      aria-hidden="true"
-      [accept]="sourceAccept"
-      (change)="sourcePicked($event)"
-    />
+    } @if (store.course$()) {
     <button
       type="button"
       uiButton
       variant="secondary"
       size="sm"
-      (click)="sourcePicker.click()"
+      (click)="collaboratorsOpen.set(true)"
     >
-      Soạn cùng trợ lý
+      Người cùng soạn
     </button>
-    } @if (store.course$()) {
     <app-catalog-status [status]="store.status$()" />
     }
     <span class="course-editor__saved" aria-live="polite">
@@ -63,7 +52,17 @@
   </div>
 </ui-page-header>
 
-@if (store.course$()?.revision?.aiGenerated) {
+<app-editing-people [people]="channel.others$()" [draft]="draftValue()" />
+@switch (channel.channel$()) { @case ('lost') {
+<p class="course-editor__offline" role="status">
+  Không có kết nối trực tiếp. Thay đổi của người khác hiện khi bạn tải lại.
+</p>
+} @case ('refused') {
+<ui-alert tone="warning" class="course-editor__notice">
+  Bạn không còn quyền soạn khóa học này nên không lưu được nữa. Nội dung bạn
+  đang viết vẫn ở trên trang để sao chép.
+</ui-alert>
+} } @if (store.course$()?.revision?.aiGenerated) {
 <ui-alert
   tone="info"
   heading="Có nội dung do AI tạo"
@@ -112,6 +111,28 @@
   Tài khoản chưa thuộc đơn vị sở hữu khóa học. Hãy cập nhật đơn vị của tài khoản
   rồi thử lại.
 </ui-alert>
+} @if (store.refused$(); as refused) {
+<app-refused-save
+  class="course-editor__notice"
+  [refused]="refused"
+  [version]="version()"
+  [hasDraft]="store.refusedHasDraft$()"
+  [busy]="store.isSaving$() || store.isOpeningDraft$() || store.pendingUploads$() > 0"
+  (viewLatest)="store.viewLatest()"
+  (keepMine)="store.keepMine()"
+  (openDraft)="openNewDraft()"
+  (discardMine)="discardMine()"
+/>
+} @for (part of store.changedByOthers$(); track part.lesson) {
+<ui-alert tone="info" class="course-editor__notice">
+  @if (part.lesson === null) { Người khác vừa đổi chương, bài hoặc thông tin
+  khóa học mà bạn cũng đang sửa. Bản của bạn vẫn ở đây; khi bạn lưu, trang hiện
+  bản mới để bạn sửa lại. } @else { {{ part.by ?? 'Người khác' }} vừa lưu bài
+  “{{ part.lesson }}” mà bạn cũng đang sửa. Bản của bạn vẫn ở đây; khi lưu, bạn
+  chọn giữ bản nào. }
+</ui-alert>
+} @if (store.movedOn$(); as message) {
+<ui-alert tone="warning" class="course-editor__notice">{{ message }}</ui-alert>
 } @if (store.saveError$(); as error) {
 <ui-alert tone="danger" class="course-editor__notice">
   {{ error.title ? error.title + ': ' : '' }}{{ error.message }} @if
@@ -139,21 +160,29 @@
     [disabled]="!store.isDraft$() || fill.locked$()"
   >
     <legend class="sr-only">{{ steps[store.step$()].label }}</legend>
-    @switch (store.step$()) { @case (0) {
-    <app-course-info
-      [draft]="courseForm"
-      [create]="store.isCreate$()"
-      [showErrors]="validationRequested()[0]"
-      [editable]="store.isDraft$()"
-      [ownerName]="store.ownerName$()"
-      [programs]="store.programs$()"
-      [modules]="store.modules$()"
-      [suggested]="suggested()"
-      [hints]="fill.emptyHints$()"
-      [coverAssetId]="draftValue().coverAssetId"
-      (programPicked)="store.pickProgram($event)"
-      (coverRemoved)="removeCover()"
-    />
+    @if (!store.manages$() && (store.step$() === 0 || store.step$() === 2)) {
+    <ui-alert tone="info" [announce]="false" class="course-editor__notice">
+      Bạn được mời cùng soạn nội dung. Phần này chỉ người quản lý khóa học sửa
+      được.
+    </ui-alert>
+    } @switch (store.step$()) { @case (0) {
+    <fieldset class="course-editor__part" [disabled]="!store.manages$()">
+      <legend class="sr-only">Thông tin khóa học</legend>
+      <app-course-info
+        [draft]="courseForm"
+        [create]="store.isCreate$()"
+        [showErrors]="validationRequested()[0]"
+        [editable]="store.isDraft$() && store.manages$()"
+        [ownerName]="store.ownerName$()"
+        [programs]="store.programs$()"
+        [modules]="store.modules$()"
+        [suggested]="suggested()"
+        [hints]="fill.emptyHints$()"
+        [coverAssetId]="draftValue().coverAssetId"
+        (programPicked)="store.pickProgram($event)"
+        (coverRemoved)="removeCover()"
+      />
+    </fieldset>
     } @case (1) { @if (validationRequested()[1] && outlineProblems().length) {
     <ui-alert tone="danger"
       ><ul>
@@ -168,17 +197,25 @@
       [editable]="store.isDraft$()"
       [lessonNotes]="fill.lessonNotes$()"
       [uploads]="store.uploads$()"
+      [people]="channel.byLesson$()"
       (uploadsDropped)="store.cancelUploads($event)"
       (editLesson)="store.editLesson($event)"
     />
     } @case (3) {
     <app-course-review [draft]="courseForm" (goToStep)="navigate($event)" />
     } }
-    <app-course-rules
+    <fieldset
+      class="course-editor__part"
+      [disabled]="!store.manages$()"
       [hidden]="store.step$() !== 2"
-      [draft]="courseForm"
-      [suggested]="suggested()"
-    />
+    >
+      <legend class="sr-only">Điều kiện hoàn thành</legend>
+      <app-course-rules
+        [hidden]="store.step$() !== 2"
+        [draft]="courseForm"
+        [suggested]="suggested()"
+      />
+    </fieldset>
   </fieldset>
 </form>
 
@@ -212,7 +249,7 @@
   >
     Tiếp theo<ui-icon name="chevron-right" size="sm" />
   </button>
-  } @else if (store.isDraft$()) {
+  } @else if (store.isDraft$() && store.manages$()) {
   <button
     uiButton
     [variant]="fill.confirmStep$() === null ? 'primary' : 'secondary'"
@@ -227,6 +264,14 @@
 }
 
 <ng-template
+  [uiDrawer]="collaboratorsOpen()"
+  uiDrawerTitle="Người cùng soạn"
+  (uiDrawerDismiss)="collaboratorsOpen.set(false)"
+>
+  <app-course-collaborators />
+</ng-template>
+
+<ng-template
   [uiDrawer]="!!editingLesson()"
   uiDrawerSize="lg"
   uiDrawerTitle="Soạn bài học"
@@ -237,7 +282,9 @@
   (uiDrawerCloseRequest)="askToCloseLesson()"
   (uiDrawerDismiss)="store.closeLesson()"
 >
-  @if (editingLesson(); as lesson) {
+  @if (editingLesson(); as lesson) { @if (openLessonChangedBy(); as message) {
+  <ui-alert tone="info" class="course-editor__notice">{{ message }}</ui-alert>
+  }
   <app-lesson-form
     [lesson]="lesson"
     [programId]="+draftValue().programId"

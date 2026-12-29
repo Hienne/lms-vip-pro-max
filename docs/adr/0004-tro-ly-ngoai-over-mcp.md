@@ -1,6 +1,6 @@
 # 0004. A Trợ lý ngoài drafts courses through a narrow MCP endpoint and never reads CHAN Academy content
 
-Date: 2026-11-18 · Status: accepted
+Date: 2026-11-18 · Status: accepted · ADR 0007 removed the in-house flow it mentions
 
 ## Context
 

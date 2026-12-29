@@ -1,0 +1,220 @@
+<div
+  uiCard
+  class="lesson-text-editor"
+  [class.lesson-text-editor--invalid]="invalid()"
+>
+  <div
+    class="lesson-text-editor__modes"
+    role="group"
+    aria-label="Chế độ nội dung"
+  >
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="secondary"
+      [disabled]="locked() || media.pending$() || !!sourceClosed()"
+      [attr.aria-pressed]="sourceMode()"
+      (mousedown)="$event.preventDefault()"
+      (click)="toggleSource()"
+    >
+      <ui-icon name="code-2" size="sm" />{{ sourceMode() ? 'Soạn thảo' : 'HTML'
+      }}
+    </button>
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="ghost"
+      [disabled]="locked() || media.pending$()"
+      [attr.aria-expanded]="markdownOpen()"
+      (mousedown)="$event.preventDefault()"
+      (click)="openMarkdown()"
+    >
+      <ui-icon name="file-text" size="sm" />Markdown
+    </button>
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="ghost"
+      [disabled]="media.pending$()"
+      [attr.aria-pressed]="previewMode()"
+      (mousedown)="$event.preventDefault()"
+      (click)="togglePreview()"
+    >
+      <ui-icon [name]="previewMode() ? 'pen-line' : 'eye'" size="sm" />{{
+      previewMode() ? 'Soạn thảo' : 'Preview' }}
+    </button>
+  </div>
+  @switch (slot().mode) { @case ('opening') {
+  <p class="lesson-text-editor__status" role="status">Đang mở nội dung…</p>
+  } @case ('failed') {
+  <ui-alert tone="warning">
+    Chưa mở được nội dung để soạn. {{ failure() }}
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      uiAlertAction
+      (click)="retry.emit()"
+    >
+      Thử lại
+    </button>
+  </ui-alert>
+  } @case ('live') { @if (liveState(); as state) {
+  <p class="lesson-text-editor__status" role="status">
+    {{ state }}. Nội dung này tự lưu khi gõ, mọi người trong bài cùng thấy.
+  </p>
+  } @if (sourceClosed(); as reason) {
+  <p class="lesson-text-editor__status">{{ reason }}</p>
+  } @if (live()?.atRisk$()) {
+  <ui-alert tone="warning">
+    Trình duyệt này không giữ được chữ chưa lưu. Đừng đóng trang cho đến khi có
+    dòng “Đã lưu”.
+  </ui-alert>
+  } @if (problem(); as message) {
+  <ui-alert tone="danger">{{ message }}</ui-alert>
+  } @if (live()?.ended$() === 'schema') {
+  <ui-alert tone="warning">
+    Trình soạn vừa có phiên bản mới. Tải lại trang để soạn tiếp; chữ bạn đã gõ
+    vẫn được giữ.
+  </ui-alert>
+  } @if (live()?.ended$() === 'gone') {
+  <ui-alert tone="warning">
+    Khối này vừa bị xóa hoặc khóa học vừa được xuất bản. Đóng bài này; nếu có
+    chữ chưa kịp lưu, trang sẽ đề nghị giữ thành bài mới.
+  </ui-alert>
+  } } } @if (!sourceMode() && !previewMode()) {
+  <div
+    class="lesson-text-editor__toolbar"
+    role="group"
+    aria-label="Định dạng nội dung"
+  >
+    <div
+      class="lesson-text-editor__tool-group"
+      role="group"
+      aria-label="Định dạng và lịch sử"
+    >
+      @for (tool of tools; track tool.label) {
+      <button
+        uiIconButton
+        size="sm"
+        [label]="tool.label"
+        [disabled]="locked()"
+        [attr.aria-pressed]="tool.format ? selected().has(tool.format) : null"
+        (mousedown)="$event.preventDefault()"
+        (click)="run(tool)"
+      >
+        <ui-icon [name]="tool.icon" size="sm" />
+      </button>
+      }
+    </div>
+    <div
+      class="lesson-text-editor__tool-group"
+      role="group"
+      aria-label="Chèn nội dung"
+    >
+      <button
+        uiIconButton
+        size="sm"
+        label="Chèn ảnh"
+        [disabled]="locked() || media.pending$()"
+        (mousedown)="$event.preventDefault()"
+        (click)="imagePicker.click()"
+      >
+        <ui-icon name="image" size="sm" />
+      </button>
+      <button
+        uiIconButton
+        size="sm"
+        label="Chèn bảng"
+        [disabled]="locked()"
+        (mousedown)="$event.preventDefault()"
+        (click)="insertTable()"
+      >
+        <ui-icon name="table-2" size="sm" />
+      </button>
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        variant="ghost"
+        [disabled]="locked()"
+        (mousedown)="$event.preventDefault()"
+        (click)="insertCode()"
+      >
+        <ui-icon name="code-2" size="sm" />Code
+      </button>
+      @if (inTable()) {
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        variant="ghost"
+        [disabled]="locked()"
+        (mousedown)="$event.preventDefault()"
+        (click)="extendTable('row')"
+      >
+        Thêm hàng
+      </button>
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        variant="ghost"
+        [disabled]="locked()"
+        (mousedown)="$event.preventDefault()"
+        (click)="extendTable('column')"
+      >
+        Thêm cột
+      </button>
+      }
+    </div>
+  </div>
+  }
+  <input
+    #imagePicker
+    type="file"
+    accept="image/png,image/jpeg,image/webp"
+    multiple
+    hidden
+    (change)="pickedImages($event)"
+  />
+  @if (media.pending$()) {
+  <p class="lesson-text-editor__status" role="status">Đang tải và xử lý ảnh…</p>
+  } @if (media.error$()) {
+  <p class="lesson-text-editor__error" role="alert">{{ media.error$() }}</p>
+  } @if (markdownOpen()) {
+  <app-markdown-import
+    [disabled]="locked() || media.pending$()"
+    [room]="markdownRoom()"
+    (inserted)="insertMarkdown($event)"
+    (cancelled)="openMarkdown()"
+  />
+  } @if (sourceMode()) {
+  <textarea
+    uiTextarea
+    class="lesson-text-editor__source"
+    rows="12"
+    aria-label="Mã HTML bài học"
+    [value]="sourceText()"
+    [disabled]="locked()"
+    (input)="sourceChanged($any($event.target).value)"
+  ></textarea>
+  }
+  <div
+    #editor
+    class="lesson-text-editor__body lesson-html"
+    [class.lesson-text-editor__body--blank]="blank()"
+    [attr.role]="previewMode() ? 'region' : 'textbox'"
+    [attr.aria-label]="previewMode() ? 'Xem trước nội dung bài học' : 'Nội dung bài học'"
+    [attr.aria-multiline]="previewMode() ? null : 'true'"
+    [hidden]="sourceMode()"
+    [appLessonImages]="html()"
+    [imageAssets]="imageIds()"
+    [attr.aria-invalid]="invalid() || null"
+    [attr.tabindex]="locked() || previewMode() ? -1 : 0"
+    (blur)="touched.set(true)"
+  ></div>
+</div>

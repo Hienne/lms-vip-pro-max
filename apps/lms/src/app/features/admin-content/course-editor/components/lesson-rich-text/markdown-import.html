@@ -1,0 +1,77 @@
+<section
+  class="lesson-text-editor__markdown"
+  aria-label="Chèn nội dung Markdown"
+>
+  <div class="lesson-text-editor__markdown-head">
+    <p>
+      Dán Markdown hoặc mở tệp .md, xem trước rồi chèn vào vị trí con trỏ trong
+      bài học.
+    </p>
+    <button
+      uiButton
+      size="sm"
+      type="button"
+      [disabled]="disabled()"
+      (click)="picker.click()"
+    >
+      <ui-icon name="file-text" size="sm" />Mở tệp .md
+    </button>
+    <input
+      #picker
+      type="file"
+      accept=".md,.markdown,text/markdown,text/plain"
+      hidden
+      (change)="picked($event)"
+    />
+  </div>
+  <div class="lesson-text-editor__markdown-grid">
+    <label class="lesson-text-editor__markdown-column"
+      >Markdown
+      <textarea
+        uiTextarea
+        rows="10"
+        class="lesson-text-editor__source"
+        aria-label="Nội dung Markdown"
+        placeholder="# Tiêu đề&#10;&#10;**Nội dung in đậm**&#10;&#10;- Ý thứ nhất&#10;- Ý thứ hai"
+        [maxLength]="limit"
+        [value]="text()"
+        [disabled]="disabled()"
+        (input)="changed($any($event.target).value)"
+      ></textarea>
+    </label>
+    <div class="lesson-text-editor__markdown-column">
+      <span>Preview</span>
+      <div
+        uiCard
+        class="lesson-text-editor__markdown-preview lesson-html"
+        role="region"
+        aria-label="Xem trước Markdown"
+        [innerHTML]="html()"
+      ></div>
+    </div>
+  </div>
+  @if (error()) {
+  <p class="lesson-text-editor__error" role="alert">{{ error() }}</p>
+  }
+  <div class="row row--gap-2">
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="primary"
+      [disabled]="disabled() || !text().trim()"
+      (click)="insert()"
+    >
+      Chèn Markdown
+    </button>
+    <button
+      uiButton
+      type="button"
+      size="sm"
+      variant="ghost"
+      (click)="cancelled.emit()"
+    >
+      Hủy
+    </button>
+  </div>
+</section>

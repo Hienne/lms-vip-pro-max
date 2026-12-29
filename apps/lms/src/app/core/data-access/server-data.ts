@@ -25,6 +25,8 @@ export interface ServerData<T> {
   readonly isLoading: Signal<boolean>;
   readonly error: Signal<AppError | undefined>;
   reload(): void;
+  /** Holds the value a command answered with, or one read on the way, without another read. */
+  set(value: T): void;
 }
 
 /** Stands in for the params of a read that has none, so it is never idle. */
@@ -89,5 +91,6 @@ export function serverData<T, P>(
     reload: () => {
       resource.reload();
     },
+    set: (value) => latest.set(value),
   };
 }

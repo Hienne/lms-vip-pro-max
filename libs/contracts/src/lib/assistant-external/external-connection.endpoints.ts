@@ -11,7 +11,7 @@ import {
  * Kết nối trợ lý ngoài: `/api/v1/assistant/external-connections`, with the sign-in JWT. No mockup
  * file: the backend (corebanking-academy `ExternalConnectionController`) is the spec. While the
  * feature flag is off every endpoint but `status` answers 404 `CORE-ENDPOINT_NOT_FOUND`; a caller
- * outside the Soạn cùng trợ lý roles is `CORE-ACCESS_DENIED`.
+ * who is not an instructor or admin with the assistant function is `CORE-ACCESS_DENIED`.
  */
 export const externalConnectionEndpoints = {
   /** Whether the header shows the button: the flag, and the caller's roles now. Any signed-in user. */

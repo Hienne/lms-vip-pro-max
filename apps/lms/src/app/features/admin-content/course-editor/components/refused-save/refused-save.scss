@@ -1,0 +1,17 @@
+@use 'ui';
+
+:host {
+  display: block;
+}
+
+.refused-save {
+  &__line {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    @include ui.row(2);
+    flex-wrap: wrap;
+  }
+}

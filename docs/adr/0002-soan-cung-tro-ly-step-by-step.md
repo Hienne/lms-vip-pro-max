@@ -1,6 +1,6 @@
 # 0002. The assistant drafts a course one confirmed step at a time and never writes lesson content
 
-Date: 2026-11-17 · Status: accepted
+Date: 2026-11-17 · Status: superseded in part by ADR 0007 (who proposes, where it starts)
 
 ## Context
 

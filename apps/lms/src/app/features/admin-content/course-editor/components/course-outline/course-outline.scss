@@ -73,8 +73,14 @@
     flex-wrap: wrap;
   }
 
+  &__lesson-edit,
   &__lesson-note {
     @include ui.text(sm, muted);
+    margin: 0;
+  }
+
+  &__lesson-people {
+    @include ui.text(sm);
     margin: 0;
   }
 

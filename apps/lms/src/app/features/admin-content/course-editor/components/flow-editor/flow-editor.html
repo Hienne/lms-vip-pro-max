@@ -1,22 +1,7 @@
 @if (canBuild()) {
 <!-- In the lesson drawer: what the block holds, and the way into the full-screen builder. -->
 <div uiCard class="flow-editor__summary">
-  <p class="flow-editor__count">{{ store.summary$() }}</p>
-  <ol class="flow-editor__digest">
-    @for (row of store.rows$(); track row.step.id; let i = $index) {
-    <li>
-      <span class="flow-editor__no">{{ i + 1 }}</span>
-      <span class="flow-editor__step-text">
-        <span>{{ row.step.title }}</span>
-        <span class="flow-editor__route">{{ row.route }}</span>
-      </span>
-    </li>
-    } @empty {
-    <li class="flow-editor__route">
-      Chưa có bước chuyển nào. Cần ít nhất 1 bước để xuất bản.
-    </li>
-    }
-  </ol>
+  <app-flow-digest [flow]="store.flow$()" />
   <div>
     <button uiButton variant="primary" size="sm" (click)="store.openBuilder()">
       <ui-icon name="maximize" size="sm" />Mở trình dựng 3D

@@ -165,7 +165,13 @@
       } }
       <span>{{ lesson.minutes }} phút</span>
     </div>
-    @if (notes().get(lesson.key); as note) {
+    @if (peopleAt(lesson); as names) {
+    <p class="course-outline__lesson-people">{{ names }} đang mở bài này</p>
+    } @if (lesson.lastEdit; as edit) {
+    <p class="course-outline__lesson-edit">
+      Sửa lần cuối bởi {{ edit.by }}, {{ edit.at | fmtDatetime }}
+    </p>
+    } @if (notes().get(lesson.key); as note) {
     <p class="course-outline__lesson-note">{{ note.text }}</p>
     }
   </div>

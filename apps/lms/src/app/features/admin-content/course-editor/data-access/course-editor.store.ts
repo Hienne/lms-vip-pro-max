@@ -31,10 +31,10 @@ import {
   type CourseDetail,
   type CreateCourseCommand,
   type LibraryAsset,
-  type SaveDraftCommand,
   type ScormPackage,
   type TranscriptLine,
   type CourseExamCommand,
+  type DraftExamCommand,
   type QuizSummary,
 } from '@lms/contracts';
 import { choose, confirm, NOW, Toaster, type StepperItem } from '@lms/ui';
@@ -45,6 +45,7 @@ import {
   reduce,
   filter,
   firstValueFrom,
+  from,
   map,
   Observable,
   of,
@@ -53,6 +54,7 @@ import {
   tap,
   throwError,
   timer,
+  type MonoTypeOperatorFunction,
   type Subscription,
 } from 'rxjs';
 import { invalidation } from '../../../../core/data-access/invalidation';
@@ -77,12 +79,29 @@ import {
 import { courseCatalogStatus } from '../../../../shared/status/catalog-status';
 import {
   FILE_USAGE,
+  keepRowKeys,
   toCreateCourseCommand,
-  toSaveDraftCommand,
+  toDraftValue,
   type AssetValue,
   type BlockValue,
   type CourseDraftValue,
+  type LessonValue,
 } from '../course-draft';
+import {
+  dirtyParts,
+  isDirty,
+  lessonByKey,
+  lessonsOf,
+  overLatest,
+  withLesson,
+  type SavedPart,
+} from '../draft-parts';
+import {
+  keptVersion,
+  withKeptLessons,
+  type DraftBase,
+  type KeptVersion,
+} from '../kept-version';
 import {
   activeBankQuestions,
   type ExamPoolSource,
@@ -99,6 +118,7 @@ import {
   SERVER_RETRY_MS,
   type UploadProgress,
 } from './chunked-upload';
+import { DraftSaver, type DraftForm, type SaveScope } from './draft-saver';
 import { KeptUploads, type KeptUpload } from './kept-uploads.storage';
 import {
   completedSteps,
@@ -222,17 +242,44 @@ function placeOf(blockKey: string, position: string | undefined): string {
 /** The code the server answers with when a course code is already taken. */
 export const DUPLICATE_CODE = 'LEARNING-DUPLICATE';
 
-/** What a publish starts from: the open draft to save, or a new course to create first. */
+/** What the store needs from the page about the others who write this draft. */
+export interface Together {
+  /** Who else has the draft open and in which lesson, one line each. */
+  readonly people: () => readonly string[];
+  /** Stops all typing and stores every text; answers why the draft cannot be published yet. */
+  readonly prepare: (draft: {
+    readonly courseId: number;
+    readonly revisionId: number;
+  }) => Promise<string | null>;
+  readonly resume: (draft: {
+    readonly courseId: number;
+    readonly revisionId: number;
+  }) => void;
+}
+
+/** What a publish starts from: the draft as the server holds it, or a new course to create first. */
 type PublishInput = {
   readonly targets: PublishTargets;
-  /** The draft exam the publish brings along: the wizard's, still a draft. */
-  readonly exam?: { readonly id: number; readonly title: string };
   /** The author ticked "Tôi đã rà soát nội dung" for a revision with AI-generated content. */
   readonly reviewConfirmed?: boolean;
 } & (
-  | { readonly kind: 'save'; readonly command: SaveDraftCommand }
+  | { readonly kind: 'stored'; readonly detail: CourseDetail }
   | { readonly kind: 'create'; readonly command: CreateCourseCommand }
 );
+
+/** Somebody else saved the same part, or published the draft, before this page's save arrived. */
+export interface RefusedSave {
+  /** What the server refused: one lesson, the structure, or the draft as a whole. */
+  readonly part: SavedPart | 'draft';
+  /** What the server holds now; the form shows it once the author's version is set aside. */
+  readonly latest: CourseDetail;
+  /** The full name of whoever did it; `null` when the server names nobody. */
+  readonly by: string | null;
+  readonly at: string | null;
+  readonly published: boolean;
+  /** The author's version, set aside to show the newer one; `null` while the form holds it. */
+  readonly kept: KeptVersion | null;
+}
 
 /** A unit in step 4's share list, with what decides whether it can be ticked. */
 export interface ShareUnit {
@@ -246,6 +293,18 @@ export interface ShareUnit {
   /** The server's refusal of this share, until the box changes or the next publish. */
   readonly error?: string;
 }
+
+const FINAL_EXAM_CODE = 'LEARNING-FINAL_EXAM_UNPUBLISHED';
+
+const isConflict = (error: unknown): boolean =>
+  toAppError(error).messageCode === 'LEARNING-CONFLICT';
+
+/** The part of the draft a call was about is not what the page holds any more, or is gone. */
+const movedOn = (error: unknown): boolean =>
+  isConflict(error) || toAppError(error).messageCode === 'LEARNING-NOT_FOUND';
+
+const isDraft = (detail: CourseDetail | undefined): boolean =>
+  detail?.revision.state.toLowerCase() === 'draft';
 
 const MISMATCH_CODE = 'LEARNING-UPLOAD_FILE_MISMATCH';
 const EXPIRED_CODE = 'LEARNING-UPLOAD_EXPIRED';
@@ -288,10 +347,18 @@ export const uploadHintOf = (type: BlockType): string => {
     : '';
 };
 
+/** A part changed by somebody else under the author's unsaved work. */
+export interface ChangedPart {
+  /** The title of the lesson; null for the structure and course information. */
+  readonly lesson: string | null;
+  readonly by: string | null;
+}
+
 /**
- * The course editor (the mockup's `courseWizard`). The server keeps one draft per course and
- * saves it whole; this store reads it, opens a draft from the published revision when the author
- * asks, saves, publishes and uploads files. The draft itself is the page's form model.
+ * The course editor (the mockup's `courseWizard`). The server keeps one draft per course, which
+ * several people may edit; this store reads it, opens a draft from the published revision when the
+ * author asks, saves its changed parts (`DraftSaver`), publishes and uploads files. The draft itself
+ * is the page's form model.
  *
  * In create mode (the route's `data.mode`) there is no course yet, so nothing is read for it:
  * the first save creates the course with the whole draft, then the page moves to its edit URL.
@@ -333,14 +400,18 @@ export class CourseEditorStore {
     ),
     /** The checks of steps 1 to 3 over the form, handed over once by the page. */
     stepChecks: signal<readonly StepCheck[]>([]),
-    /** The exam a publish already published: a retry of the course does not publish it again. */
-    publishedExamId: signal<number | null>(null),
     /** Why the exam of the last publish was refused, shown on step 3. */
     examPublishError: signal<AppError | null>(null),
     /** The last publish told its failure elsewhere (step 3, a toast): the page alert stays out. */
     failureShown: signal(false),
-    /** How the page puts a new final exam into its form and saves the draft, handed over once. */
-    examAttacher: signal<((quizId: number) => void) | null>(null),
+    /** The page's form, handed over once: the saves read it and give it the ids of new rows. */
+    form: signal<DraftForm | null>(null),
+    /** Lessons to save once the save now running is done. */
+    waiting: signal<readonly string[]>([]),
+    /** Why the last publish did not start: somebody changed or published the draft meanwhile. */
+    movedOn: signal<string | null>(null),
+    /** The notice about a refused save says what the last save's error would say. */
+    explained: signal(false),
     /** The draft's blocks with their places (`chapter.lesson.block`) by key, handed over once. */
     blocks: signal<Signal<ReadonlyMap<string, PlacedBlock>> | null>(null),
     /** How the page puts a finished upload's asset into its block of the draft, handed over once. */
@@ -358,6 +429,9 @@ export class CourseEditorStore {
     /** The course code the server refused as taken, so the code field can say so. */
     takenCode: signal<string | null>(null),
     examSaving: signal(false),
+    refused: signal<RefusedSave | null>(null),
+    /** The version of the draft the live channel last told of, until the page has read it. */
+    toldVersion: signal<number | null>(null),
     lessonExamPool: signal<ExamPoolSource | undefined>(undefined),
     examEditing: signal(false),
     /** The program whose field lists the modules; follows the course until the author picks. */
@@ -378,6 +452,7 @@ export class CourseEditorStore {
     /** Why the file picked to continue an interrupted upload was refused, by upload id. */
     refusals: signal<Readonly<Record<string, string>>>({}),
     // Step 4. Not part of the draft: "Lưu nháp" does not save them and leaving loses them.
+    together: signal<Together | null>(null),
     publishRows: signal<readonly PublishRow[]>([]),
     reminderEnabled: signal(true),
     newShareOrgIds: signal<readonly number[]>([]),
@@ -474,21 +549,11 @@ export class CourseEditorStore {
     { params: () => this.state.lessonExamPool() },
   );
   private readonly lessonExamSave = serverMutation(
-    ({
-      body,
-      apply,
-    }: {
-      body: CourseExamCommand;
-      apply: (saved: CourseDetail) => void;
-    }) =>
-      this.client
-        .call(assessmentV1Endpoints.saveCourseExam, { body })
-        .pipe(map((saved) => ({ saved, apply }))),
+    ({ save }: { save: Observable<CourseDetail> }) => save,
     {
       errors: 'alert',
       success: () => 'Đã lưu bài học và bài kiểm tra nháp',
-      onSuccess: ({ saved, apply }) => {
-        apply(saved);
+      onSuccess: (saved) => {
         this.closeLesson();
         this.acceptExamCourse(saved, 1);
       },
@@ -519,11 +584,16 @@ export class CourseEditorStore {
     { params: () => this.fieldId() },
   );
 
+  /** The course for reads only who runs it may make: none until the server said so. */
+  private readonly runCourseId = computed(() =>
+    this.courseData.value() && this.manages$() ? this.courseId() : undefined,
+  );
+
   /** The units the course is already shared with; read only for a stored course. */
   private readonly sharesData = serverData(
     (courseId: number) =>
       this.client.call(courseEndpoints.shares, { params: { courseId } }),
-    { params: () => this.courseId(), reloadOn: this.changes },
+    { params: () => this.runCourseId(), reloadOn: this.changes },
   );
 
   /** The units to share with: needed in create mode too, where the course has no shares yet. */
@@ -542,7 +612,7 @@ export class CourseEditorStore {
       }),
     {
       params: () => {
-        const courseId = this.courseId();
+        const courseId = this.runCourseId();
         const orgId = this.courseData.value()?.course.ownerOrgId;
         return courseId && orgId ? { courseId, orgId } : undefined;
       },
@@ -560,20 +630,40 @@ export class CourseEditorStore {
     },
   );
 
+  private readonly saver = new DraftSaver(this.client, {
+    form: () => this.state.form(),
+    detail: () => this.course$(),
+    accept: (latest) => this.arrived(latest),
+    noteRefused: (part) => this.noteRefused(part),
+    waitsForFile: ({ blocks }) => {
+      const uploads = this.state.uploads();
+      return blocks.some((block) => isBusy(uploads[block.key]));
+    },
+  });
+
   private readonly saveMutation = serverMutation(
-    (command: SaveDraftCommand) => this.saveDraft(command),
+    ({ scope, then }: { scope: SaveScope; then?: () => void }) =>
+      this.saver.save(scope).pipe(map(() => ({ then }))),
     {
       errors: 'alert',
-      success: () => 'Đã lưu nháp',
-      onSuccess: () =>
+      success: ({ scope, then }) =>
+        then ? null : scope === 'all' ? 'Đã lưu nháp' : 'Đã lưu bài học',
+      onSuccess: ({ then }) => {
         this.setSavedAt(
           new Date().toLocaleTimeString('vi-VN', {
             hour: '2-digit',
             minute: '2-digit',
           }),
-        ),
-      invalidates: this.changes,
+        );
+        then?.();
+      },
     },
+  );
+
+  /** Reads the draft again, for what others or the AI wrote into it; a failure changes nothing. */
+  private readonly refreshMutation = serverMutation(
+    (courseId: number) => this.readCourse(courseId),
+    { errors: 'alert', onSuccess: (latest) => this.arrived(latest) },
   );
 
   /** "Lưu nháp" on a new course: it continues on the same step of the edit URL. */
@@ -585,26 +675,25 @@ export class CourseEditorStore {
   private readonly createAndContinueMutation = this.newCreateMutation(() => 1);
 
   /**
-   * Saves the draft (or creates the course), then publishes the revision that came back. A refusal
-   * to publish leaves the save done and the revision's version moved on, so the course is read
-   * again: the next try then carries the version the server holds. A refusal after a create leaves
-   * the new course behind, so the page moves on to its edit URL and says so. The assignment rows
-   * and shares go with the publish and are all or nothing with it: a refusal that names a row
-   * marks that row on step 4.
+   * Publishes the draft as the server holds it (a new course is created first): nothing of the form
+   * is sent. A refusal after a create leaves the new course behind, so the page moves on to its edit
+   * URL and says so. The assignment rows and shares go with the publish and are all or nothing with
+   * it: a refusal that names a row marks that row on step 4.
    */
   private readonly publishMutation = serverMutation(
     (input: PublishInput) => {
       this.setExamPublishError(null);
       this.setFailureShown(false);
-      const saved$ =
+      this.setMovedOn(null);
+      const stored$ =
         input.kind === 'create'
           ? this.createCourse(input.command)
-          : this.saveDraft(input.command);
-      return saved$.pipe(
-        switchMap((saved) =>
-          this.publishExam(input, saved).pipe(
-            switchMap(() => this.publishCourse(input, saved)),
-          ),
+          : of(input.detail);
+      return stored$.pipe(
+        switchMap((stored) =>
+          input.kind === 'create'
+            ? this.publishCourse(input, stored)
+            : this.withTexts(stored, () => this.publishCourse(input, stored)),
         ),
       );
     },
@@ -667,6 +756,33 @@ export class CourseEditorStore {
     );
   });
 
+  /**
+   * A save asked for while another runs waits for it: `serverMutation` would cancel the first. This
+   * effect is the one place that starts what waited.
+   */
+  private readonly saveWaiting = effect(() => {
+    const [next, ...rest] = this.state.waiting();
+    if (next === undefined || this.isSaving$()) return;
+    untracked(() => {
+      this.setWaiting(rest);
+      this.saveMutation.run({ scope: { lesson: next } });
+    });
+  });
+
+  /**
+   * A save told by the live channel is read once this page's own saves are done: most often it is
+   * one of them, and then there is nothing to read. This effect is the sync with that channel.
+   */
+  private readonly readTold = effect(() => {
+    const told = this.state.toldVersion();
+    if (told === null || this.isSaving$()) return;
+    untracked(() => {
+      this.state.toldVersion.set(null);
+      const held = this.course$()?.revision.rowVersion;
+      if (held !== undefined && told > held) this.readOthers();
+    });
+  });
+
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.running.forEach((upload) => upload.unsubscribe());
@@ -723,9 +839,11 @@ export class CourseEditorStore {
   readonly isLoading$ = this.courseData.isLoading;
   readonly loadError$ = this.courseData.error;
   readonly isDraft$ = computed(
-    () =>
-      this.isCreate$() ||
-      this.course$()?.revision.state.toLowerCase() === 'draft',
+    () => this.isCreate$() || isDraft(this.course$()),
+  );
+  /** False for a Người cùng soạn, who writes the content but does not run the course. */
+  readonly manages$ = computed(
+    () => this.course$()?.authoring?.manages !== false,
   );
   readonly status$ = computed(() => {
     const detail = this.course$();
@@ -756,8 +874,11 @@ export class CourseEditorStore {
     return programId
       ? {
           id: programId,
-          name: this.programsData.value()?.items.find((p) => p.id === programId)
-            ?.name,
+          name:
+            this.programsData.value()?.items.find((p) => p.id === programId)
+              ?.name ??
+            this.course$()?.authoring?.programName ??
+            undefined,
         }
       : undefined;
   });
@@ -768,6 +889,67 @@ export class CourseEditorStore {
   readonly modules$ = computed(() =>
     this.fieldId() ? (this.modulesData.value()?.items ?? []) : [],
   );
+
+  /** What the form holds that the server does not. */
+  private readonly dirty = computed(() => {
+    const form = this.state.form();
+    return form ? dirtyParts(form.value(), this.course$()) : null;
+  });
+  readonly dirty$ = computed(() => {
+    const dirty = this.dirty();
+    return this.isDraft$() && !!dirty && isDirty(dirty);
+  });
+  /** The draft that would be published: the server's; the form's on a course not stored yet. */
+  readonly savedDraft$ = computed(() => {
+    const detail = this.course$();
+    return detail ? toDraftValue(detail) : this.state.form()?.value();
+  });
+  readonly movedOn$ = this.state.movedOn.asReadonly();
+
+  /** Somebody else's save or publish that came before this page's; the author has yet to choose. */
+  readonly refused$ = this.state.refused.asReadonly();
+  /** Whether the draft the refusal is about can still take the author's lessons. */
+  readonly refusedHasDraft$ = computed(() => {
+    const refused = this.state.refused();
+    return refused?.kept
+      ? this.isDraft$()
+      : !!refused && isDraft(refused.latest);
+  });
+
+  /** The author's version the refusal is about: set aside, or still in the form. */
+  readonly refusedVersion$ = computed((): KeptVersion | null => {
+    const refused = this.state.refused();
+    const form = this.state.form();
+    if (!refused || !form) return null;
+    if (refused.kept) return refused.kept;
+    const { part } = refused;
+    return typeof part === 'object'
+      ? { value: form.value(), lessons: [part.lesson], others: [] }
+      : keptVersion(this.course$(), form.value());
+  });
+
+  /**
+   * The parts somebody else saved while the author has unsaved work in them: that work stays, and
+   * saving it asks which version to keep.
+   */
+  readonly changedByOthers$ = computed((): readonly ChangedPart[] => {
+    const detail = this.course$();
+    const form = this.state.form()?.value();
+    const dirty = this.dirty();
+    if (!detail || !form || !dirty || !this.isDraft$() || this.refused$())
+      return [];
+    const lessons = lessonsOf(form).flatMap((lesson): ChangedPart[] => {
+      if (!lesson.id || !dirty.lessons.has(lesson.key)) return [];
+      const server = this.serverLesson(detail, lesson.key)?.lesson;
+      return server && server.rowVersion !== lesson.version
+        ? [{ lesson: lesson.title.trim(), by: server.lastEditedBy ?? null }]
+        : [];
+    });
+    return dirty.structure &&
+      (form.structureVersion ?? 0) !== (detail.revision.structureVersion ?? 0)
+      ? [...lessons, { lesson: null, by: null }]
+      : lessons;
+  });
 
   readonly isOpeningDraft$ = this.openDraftMutation.isPending;
   readonly isSaving$ = computed(
@@ -789,7 +971,10 @@ export class CourseEditorStore {
       this.createMutation.error() ??
       this.createAndContinueMutation.error() ??
       this.publishMutation.error();
-    return error?.messageCode === DUPLICATE_CODE ||
+    const refused = this.state.refused();
+    return (refused && !refused.kept) ||
+      this.state.explained() ||
+      error?.messageCode === DUPLICATE_CODE ||
       namesPublishRow(error?.fieldErrors) ||
       this.state.failureShown()
       ? undefined
@@ -953,8 +1138,12 @@ export class CourseEditorStore {
     this.state.visited.set(visited);
   }
 
-  private setPublishedExamId(id: number | null): void {
-    this.state.publishedExamId.set(id);
+  private setWaiting(lessons: readonly string[]): void {
+    this.state.waiting.set(lessons);
+  }
+
+  private setMovedOn(message: string | null): void {
+    this.state.movedOn.set(message);
   }
 
   private setExamPublishError(error: AppError | null): void {
@@ -963,10 +1152,6 @@ export class CourseEditorStore {
 
   private setFailureShown(shown: boolean): void {
     this.state.failureShown.set(shown);
-  }
-
-  private setExamAttacher(attach: ((quizId: number) => void) | null): void {
-    this.state.examAttacher.set(attach);
   }
 
   private setAssetAttacher(
@@ -1075,6 +1260,11 @@ export class CourseEditorStore {
     if (this.state.examSaving()) return;
     const target = Math.max(0, Math.min(EDITOR_STEPS.length - 1, step));
     this.setStep(target);
+    // Step 4 checks and publishes what the server holds, which others may have changed meanwhile.
+    if (target === EDITOR_STEPS.length - 1 && !this.isCreate$()) {
+      this.reloadCourse();
+      this.quizzesData.reload();
+    }
     if (!this.state.visited().includes(target)) {
       this.setVisited([...this.state.visited(), target]);
     }
@@ -1085,9 +1275,9 @@ export class CourseEditorStore {
     this.setStepChecks(checks);
   }
 
-  /** The page hands over how a newly made final exam joins the draft (the form's field, then a save). */
-  registerExamAttacher(attach: (quizId: number) => void): void {
-    this.setExamAttacher(attach);
+  /** The page hands over its form, once. */
+  registerForm(form: DraftForm): void {
+    this.state.form.set(form);
   }
 
   setExamSaving(saving: boolean): void {
@@ -1101,7 +1291,7 @@ export class CourseEditorStore {
   acceptExamCourse(saved: CourseDetail, nextStep?: number): void {
     if (this.isCreate$()) this.moveToEditor(saved, nextStep ?? 2);
     else {
-      this.changes.bump();
+      this.arrived(saved);
       this.quizzesData.reload();
       if (nextStep !== undefined) this.goToStep(nextStep);
     }
@@ -1120,46 +1310,127 @@ export class CourseEditorStore {
     this.lessonExamBank.reload();
   }
 
-  saveLessonExam(
-    draft: CourseDraftValue,
-    lessonTarget: LessonTarget,
-    value: ExamFormValue,
-    apply: (saved: CourseDetail) => void,
-  ): void {
-    if (this.isSaving$() || !this.canCreateQuiz$() || this.pendingUploads$())
-      return;
-    const course = this.course$();
+  /**
+   * "Lưu" in a quiz lesson with a new quiz: the lesson is saved first, so the quiz goes to it by id,
+   * then the quiz. A course that is not stored yet is created with both in one call.
+   */
+  saveLessonExam(lesson: LessonValue, value: ExamFormValue): void {
+    const form = this.state.form();
     const ownerOrgId = this.ownerOrgId$();
     if (
+      !form ||
       !ownerOrgId ||
+      this.isSaving$() ||
+      !this.canCreateQuiz$() ||
+      this.pendingUploads$()
+    )
+      return;
+    const draft = form.value();
+    if (
       !draft.programId ||
       !draft.code.trim() ||
       !draft.title.trim() ||
       !draft.level
     )
       return;
-    const quiz = toNewQuizRequest(course?.course.id ?? 1, value);
-    const body: CourseExamCommand = {
-      ...(course
-        ? {
-            courseId: course.course.id,
-            revisionId: course.revision.id,
-            draft: toSaveDraftCommand(draft, course.revision.rowVersion),
-          }
-        : {
-            course: toCreateCourseCommand(draft, draft.code, ownerOrgId),
-          }),
-      lessonTarget,
-      quiz: { ...quiz, courseId: course?.course.id, quizType: 'PRACTICE' },
-      pool: {
-        items: (value.questionIds ?? []).map((questionId, sortNo) => ({
-          questionId,
-          sortNo,
-          points: null,
-        })),
-      },
+    const course = this.course$();
+    const quiz = {
+      ...toNewQuizRequest(course?.course.id ?? 1, value),
+      quizType: 'PRACTICE' as const,
     };
-    this.lessonExamSave.run({ body, apply });
+    const pool = {
+      items: (value.questionIds ?? []).map((questionId, sortNo) => ({
+        questionId,
+        sortNo,
+        points: null,
+      })),
+    };
+    if (course) {
+      // The quiz the lesson has stays linked until the new one is saved in its place.
+      const quizId = this.storedQuiz(lesson.id);
+      form.update((v) =>
+        withLesson(v, lesson.key, () => ({ ...lesson, quizId })),
+      );
+      this.lessonExamSave.run({
+        save: this.saver
+          .save({ lesson: lesson.key })
+          .pipe(
+            switchMap(() =>
+              this.saveDraftExam(
+                { quizId: null, expectedQuizVersion: null, quiz, pool },
+                lesson.key,
+              ),
+            ),
+          ),
+      });
+      return;
+    }
+    const chapter = draft.chapters.findIndex((c) =>
+      c.lessons.some((l) => l.key === lesson.key),
+    );
+    const row = draft.chapters[chapter]?.lessons.findIndex(
+      (l) => l.key === lesson.key,
+    );
+    const body: CourseExamCommand = {
+      course: toCreateCourseCommand(
+        withLesson(draft, lesson.key, () => lesson),
+        draft.code,
+        ownerOrgId,
+      ),
+      lessonTarget: { chapter, lesson: row },
+      quiz: { ...quiz, courseId: undefined },
+      pool,
+    };
+    this.lessonExamSave.run({
+      save: this.client.call(assessmentV1Endpoints.saveCourseExam, { body }),
+    });
+  }
+
+  /** The quiz the server holds for a lesson, or for the final exam when no lesson is named. */
+  private storedQuiz(lessonId?: number): number | null {
+    const detail = this.course$();
+    const lesson = detail?.chapters
+      .flatMap((chapter) => chapter.lessons)
+      .find((row) => row.lesson.id === lessonId)?.lesson;
+    return (lessonId ? lesson?.quizId : detail?.finalQuizId) ?? null;
+  }
+
+  /**
+   * Saves one exam of the stored draft, and nothing else of the course: the quiz of the lesson with
+   * this key, or the final exam. A quiz put there by somebody else meanwhile is not replaced.
+   */
+  saveDraftExam(
+    exam: Omit<DraftExamCommand, 'lessonId' | 'replacedQuizId'>,
+    lessonKey?: string,
+  ): Observable<CourseDetail> {
+    const detail = this.course$();
+    const form = this.state.form();
+    if (!detail || !form) return EMPTY;
+    const lessonId = lessonKey
+      ? lessonByKey(form.value(), lessonKey)?.id
+      : undefined;
+    if (lessonKey && !lessonId) return EMPTY;
+    return this.client
+      .call(assessmentV1Endpoints.saveDraftExam, {
+        params: { courseId: detail.course.id, revisionId: detail.revision.id },
+        body: {
+          ...exam,
+          lessonId: lessonId ?? null,
+          replacedQuizId: this.storedQuiz(lessonId),
+        },
+      })
+      .pipe(
+        catchError((error: unknown) => {
+          // The form stays open with the refusal; the page behind it shows the draft as it is now.
+          if (movedOn(error)) this.reloadCourse();
+          return throwError(() => error);
+        }),
+      );
+  }
+
+  /** The course information and chapters, when they changed: an exam is made for the saved program. */
+  saveStructureFirst(): Observable<unknown> {
+    return this.dirty()?.structure ? this.saver.saveStructureOnly() : of(null);
   }
 
   /**
@@ -1183,12 +1454,6 @@ export class CourseEditorStore {
   /** The page hands over its draft's blocks with their places, so kept uploads follow reordering. */
   registerBlocks(blocks: Signal<ReadonlyMap<string, PlacedBlock>>): void {
     this.setBlocks(blocks);
-  }
-
-  /** A final exam was made for this course: the draft references it, and the quizzes are read again. */
-  attachExam(quizId: number): void {
-    this.state.examAttacher()?.(quizId);
-    this.quizzesData.reload();
   }
 
   /**
@@ -1298,14 +1563,264 @@ export class CourseEditorStore {
     if (courseId) this.openDraftMutation.run(courseId);
   }
 
-  save(command: Omit<SaveDraftCommand, 'expectedVersion'>): void {
-    const revision = this.course$()?.revision;
-    if (revision) {
-      this.saveMutation.run({
-        ...command,
-        expectedVersion: revision.rowVersion,
-      });
+  /** "Xem bản mới": the newer version of what was refused is shown, the author's is set aside. */
+  viewLatest(): void {
+    const refused = this.state.refused();
+    const form = this.state.form();
+    const kept = this.refusedVersion$();
+    if (!refused || refused.kept || !form || !kept) return;
+    const { part, latest } = refused;
+    if (typeof part === 'object') {
+      const dirty = dirtyParts(form.value(), this.course$());
+      form.update((value) =>
+        overLatest(
+          value,
+          {
+            ...dirty,
+            lessons: new Set(
+              [...dirty.lessons].filter((k) => k !== part.lesson),
+            ),
+          },
+          latest,
+        ),
+      );
+    } else {
+      form.update((value) => keepRowKeys(value, toDraftValue(latest)));
     }
+    this.courseData.set(latest);
+    this.state.refused.set({ ...refused, kept });
+  }
+
+  /** "Giữ bản của tôi thành bài mới": the author's lessons join the newer draft, and are saved. */
+  keepMine(): void {
+    this.viewLatest();
+    const kept = this.state.refused()?.kept;
+    const form = this.state.form();
+    if (!kept || !form) return;
+    form.update((value) => withKeptLessons(value, kept));
+    this.settleRefused();
+    this.save();
+  }
+
+  /** The author chose: their version is in the form again, or given up. */
+  settleRefused(): void {
+    this.state.refused.set(null);
+  }
+
+  /** Work kept from before the session ended that cannot go back over the draft just read. */
+  offerKept(kept: KeptVersion, base: DraftBase | null): void {
+    const latest = this.course$();
+    if (!latest) return;
+    const moved = !!base && base.revisionId !== latest.revision.id;
+    this.setRefused(latest, 'draft', !moved, kept);
+  }
+
+  private setRefused(
+    latest: CourseDetail,
+    part: RefusedSave['part'],
+    sameRevision: boolean,
+    kept: KeptVersion | null = null,
+  ): void {
+    // A version already set aside waits for the author's choice: nothing takes its place.
+    if (this.state.refused()?.kept) return;
+    const { revision } = latest;
+    const published = !isDraft(latest) || !sameRevision;
+    // A draft opened since the publish names whoever opened it, not whoever published.
+    const known = !published || !isDraft(latest);
+    const lesson =
+      typeof part === 'object'
+        ? this.serverLesson(latest, part.lesson)?.lesson
+        : undefined;
+    this.state.refused.set({
+      part: published ? 'draft' : part,
+      latest,
+      by: lesson
+        ? (lesson.lastEditedBy ?? null)
+        : (known && revision.lastSavedBy) || null,
+      at: lesson
+        ? (lesson.updateTime ?? null)
+        : (known &&
+            ((published && revision.publishedAt) || revision.updateTime)) ||
+          null,
+      published,
+      kept,
+    });
+  }
+
+  private serverLesson(detail: CourseDetail, key: string) {
+    const form = this.state.form();
+    const id = form && lessonByKey(form.value(), key)?.id;
+    return detail.chapters
+      .flatMap((chapter) => chapter.lessons)
+      .find(({ lesson }) => lesson.id === id);
+  }
+
+  private readCourse(courseId: number): Observable<CourseDetail> {
+    return this.client.call(courseEndpoints.getCourse, {
+      params: { courseId },
+      query: {},
+    });
+  }
+
+  /**
+   * A save refused because its part moved on reads the course again, to say who saved it and when.
+   * A lesson stays in the form as the author wrote it. A structure is replaced by the newer one at
+   * once, so the author sees the new order and can make the change again. A refusal while the part
+   * is still the same is another matter and is shown as it came.
+   */
+  noteRefused<T>(part: SavedPart): MonoTypeOperatorFunction<T> {
+    return catchError((error: unknown) => {
+      const mine = this.course$();
+      if (!mine || !movedOn(error)) return throwError(() => error);
+      return this.readCourse(mine.course.id).pipe(
+        tap((latest) => this.showRefused(mine, latest, part)),
+        // Without the newer draft there is nothing to choose from: the refusal itself is shown.
+        catchError(() => of(null)),
+        switchMap(() => throwError(() => error)),
+      );
+    });
+  }
+
+  private showRefused(
+    mine: CourseDetail,
+    latest: CourseDetail,
+    part: SavedPart,
+  ): void {
+    const form = this.state.form();
+    if (!form) return;
+    const sameRevision = latest.revision.id === mine.revision.id;
+    if (!sameRevision || !isDraft(latest)) {
+      this.setRefused(latest, 'draft', sameRevision);
+      return;
+    }
+    const value = form.value();
+    if (typeof part === 'object') {
+      const server = this.serverLesson(latest, part.lesson)?.lesson;
+      if (server) {
+        if (server.rowVersion === lessonByKey(value, part.lesson)?.version)
+          return;
+        this.setRefused(latest, part, true);
+        this.state.explained.set(true);
+        this.courseData.set(latest);
+        return;
+      }
+      // Somebody deleted the lesson: the newer structure is shown, and the lesson can be added.
+    } else if (value.structureVersion === latest.revision.structureVersion) {
+      return;
+    }
+    this.showNewStructure(value, mine, latest);
+  }
+
+  private showNewStructure(
+    value: CourseDraftValue,
+    mine: CourseDetail,
+    latest: CourseDetail,
+  ): void {
+    const kept = keptVersion(mine, value);
+    const stored = new Set(
+      latest.chapters.flatMap((c) => c.lessons.map((l) => l.lesson.id)),
+    );
+    // A changed lesson that is still there stays in the form; only the others are set aside.
+    const [staying, aside] = lessonsOf(value)
+      .filter((l) => kept.lessons.includes(l.key))
+      .reduce<[string[], string[]]>(
+        ([stay, away], l) =>
+          l.id && stored.has(l.id)
+            ? [[...stay, l.key], away]
+            : [stay, [...away, l.key]],
+        [[], []],
+      );
+    this.setRefused(latest, 'structure', true, { ...kept, lessons: aside });
+    this.state.explained.set(true);
+    this.state
+      .form()
+      ?.update((current) =>
+        overLatest(
+          current,
+          { structure: false, lessons: new Set(staying) },
+          latest,
+        ),
+      );
+    this.courseData.set(latest);
+  }
+
+  /** "Lưu" in the drawer of a lesson that somebody has removed meanwhile. */
+  lessonGone(lesson: LessonValue): void {
+    const detail = this.course$();
+    if (!detail) return;
+    this.setRefused(detail, 'structure', true, {
+      value: {
+        ...toDraftValue(detail),
+        chapters: [{ key: '', title: 'Bài thêm lại', lessons: [lesson] }],
+      },
+      lessons: [lesson.key],
+      others: [],
+    });
+    this.closeLesson();
+  }
+
+  /**
+   * The server's draft, read again or answered by a save. An answer older than what is shown is
+   * dropped. A publish by somebody else is not taken over unsaved work: the author chooses first.
+   */
+  private arrived(latest: CourseDetail): void {
+    const mine = this.course$();
+    if (mine) {
+      const sameRevision = latest.revision.id === mine.revision.id;
+      if (sameRevision && latest.revision.rowVersion < mine.revision.rowVersion)
+        return;
+      if (
+        this.dirty$() &&
+        (!sameRevision || (isDraft(mine) && !isDraft(latest)))
+      ) {
+        this.setRefused(latest, 'draft', sameRevision);
+        return;
+      }
+    }
+    this.courseData.set(latest);
+  }
+
+  /** "Lưu nháp": every changed part. With a lesson's key, that lesson only ("Lưu" in the drawer). */
+  save(lesson?: string): void {
+    if (!this.isDraft$() || this.isCreate$()) return;
+    if (!this.isSaving$()) {
+      this.forgetPublishFailure();
+      this.saveMutation.run({ scope: lesson ? { lesson } : 'all' });
+    } else if (lesson && !this.state.waiting().includes(lesson)) {
+      this.setWaiting([...this.state.waiting(), lesson]);
+    }
+  }
+
+  /** What the last publish was refused for no longer matters once the author goes on editing. */
+  private forgetPublishFailure(): void {
+    this.state.explained.set(false);
+    this.publishMutation.reset();
+    this.setFailureShown(false);
+    this.setMovedOn(null);
+  }
+
+  /** The version to save a lesson on that was opened at `version`, after this page's own saves. */
+  versionNow(lessonId: number, version: number): number {
+    return this.saver.versionNow(lessonId, version);
+  }
+
+  /**
+   * A confirmed step of the assistant saved the structure as `sent`: its new rows get their ids, and
+   * whatever it did not carry (lesson content) is saved after it.
+   */
+  followConfirmed(sent: CourseDraftValue): void {
+    const courseId = this.course$()?.course.id;
+    if (!courseId) return;
+    this.readCourse(courseId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (saved) => {
+          this.saver.structureSaved(sent, saved);
+          this.quizzesData.reload();
+          if (this.dirty$()) this.save();
+        },
+        error: () => this.reloadCourse(),
+      });
   }
 
   /** The first save of a new course: it is created with the whole draft in one call. */
@@ -1315,25 +1830,52 @@ export class CourseEditorStore {
     if (command) this.createMutation.run(command);
   }
 
-  /** Asks first: learners in scope see the new content at once. */
-  publish(command: Omit<SaveDraftCommand, 'expectedVersion'>): void {
-    const revision = this.course$()?.revision;
+  /**
+   * Publishes what the server holds, never the form: with unsaved work the author is asked to save
+   * it first.
+   */
+  publish(): void {
     const targets = this.targetsToPublish();
-    if (!revision || !targets) return;
-    const exam = this.examToPublish(command.finalQuizId);
+    if (!targets || this.isSaving$()) return;
+    if (!this.dirty$()) {
+      this.askToPublish(targets);
+      return;
+    }
+    confirm(this.dialog, {
+      title: 'Lưu thay đổi trước khi xuất bản?',
+      message:
+        'Khóa học được xuất bản theo nội dung đã lưu. Trang này còn thay đổi chưa lưu.',
+      confirmLabel: 'Lưu và tiếp tục',
+      tone: 'primary',
+    })
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() =>
+        this.saveMutation.run({
+          scope: 'all',
+          then: () => this.askToPublish(targets),
+        }),
+      );
+  }
+
+  /** Asks first: learners in scope see the new content at once. */
+  private askToPublish(targets: PublishTargets): void {
+    const detail = this.course$();
+    if (!detail) return;
     // Content the AI wrote is only published after the author says they reviewed it.
-    const reviewConfirmed = revision.aiGenerated === true;
+    const reviewConfirmed = detail.revision.aiGenerated === true;
+    const exam = this.quizzesData
+      .value()
+      ?.find((quiz) => quiz.id === detail.finalQuizId);
     this.confirmPublish(
       targets,
       () =>
         this.publishMutation.run({
-          kind: 'save',
-          command: { ...command, expectedVersion: revision.rowVersion },
+          kind: 'stored',
+          detail,
           targets,
-          exam,
           ...(reviewConfirmed ? { reviewConfirmed } : {}),
         }),
-      exam?.title,
+      exam?.status === 'DRAFT' ? exam.title : undefined,
       reviewConfirmed,
     );
   }
@@ -1638,9 +2180,21 @@ export class CourseEditorStore {
     this.modulesData.reload();
   }
 
-  /** Reads the course again, keeping what is on screen meanwhile (the AI wrote into it). */
+  /** Reads the course again, for what others or the AI wrote; unsaved work stays in the form. */
   reloadCourse(): void {
-    this.courseData.reload();
+    const courseId = this.course$()?.course.id;
+    if (courseId) this.refreshMutation.run(courseId);
+  }
+
+  /** The live channel says the draft is on `version` now. */
+  noticeSaved(version: number): void {
+    this.state.toldVersion.set(version);
+  }
+
+  /** Reads what others saved: the draft, and the quizzes an exam save changed. */
+  readOthers(): void {
+    this.reloadCourse();
+    this.quizzesData.reload();
   }
 
   /** Reads the course's quizzes again (after a failed read, or a quiz made elsewhere). */
@@ -1895,8 +2449,8 @@ export class CourseEditorStore {
 
   /**
    * Keeps every kept upload's place on its block. A running upload knows its block; one a reload
-   * stopped is taken to belong to the block that sits at its place now. After a save the draft's
-   * keys are new, so the owners are found again by place.
+   * stopped is taken to belong to the block that sits at its place now. When the page shows a draft
+   * read anew the keys are new, so the owners are found again by place.
    */
   private followBlocks(
     positions: ReadonlyMap<string, string>,
@@ -1914,7 +2468,7 @@ export class CourseEditorStore {
       positions.has(key),
     );
     if (this.keptOwners.size && !placed.length && positions.size) {
-      // The draft was read again after a save: every key is new.
+      // Every key is new: the page shows a draft it did not hold before.
       this.keptOwners.clear();
     }
     const keyAt = new Map(
@@ -1986,6 +2540,52 @@ export class CourseEditorStore {
     );
   };
 
+  /** The page's end of working together: who else is here, and their text before a publish. */
+  registerTogether(together: Together): void {
+    this.state.together.set(together);
+  }
+
+  /** Somebody else published the draft: the page shows that, with the author's work beside it. */
+  publishedBy(name: string, me: boolean): void {
+    // This page did it: the end of its own publish shows the result.
+    if (me && (this.publishMutation.isPending() || this.left$())) return;
+    const courseId = this.course$()?.course.id;
+    if (!courseId) return;
+    this.readCourse(courseId)
+      .pipe(
+        catchError(() => EMPTY),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((latest) => {
+        this.arrived(latest);
+        if (!this.refused$())
+          this.setMovedOn(
+            `${me ? 'Bạn' : name} đã xuất bản khóa học này${me ? ' ở cửa sổ khác' : ''}. Mở bản nháp mới để soạn tiếp.`,
+          );
+      });
+  }
+
+  /** Everything typed until now goes into the publish; a text that cannot stops it, by name. */
+  private withTexts(
+    draft: CourseDetail,
+    publish: () => ReturnType<CourseEditorStore['publishCourse']>,
+  ): ReturnType<CourseEditorStore['publishCourse']> {
+    const together = this.state.together();
+    if (!together) return publish();
+    const place = { courseId: draft.course.id, revisionId: draft.revision.id };
+    return from(together.prepare(place)).pipe(
+      switchMap((problem) => {
+        if (problem === null) return publish();
+        this.setMovedOn(problem);
+        return EMPTY;
+      }),
+      catchError((error: unknown) => {
+        together.resume(place);
+        return throwError(() => error);
+      }),
+    );
+  }
+
   /**
    * What the publish carries, or null while a row is not valid: step 4 then shows the line under
    * the row and nothing is sent.
@@ -2050,7 +2650,11 @@ export class CourseEditorStore {
     examTitle?: string,
     requireReview = false,
   ): void {
+    const others = this.state.together()?.people() ?? [];
     const details = [
+      others.length
+        ? `${others.join('; ')}. Chữ họ đã gõ được đưa vào bản xuất bản; phần cài đặt và Mô phỏng luồng họ chưa bấm Lưu thì không.`
+        : '',
       targets.rows.length
         ? `Giao cho ${targets.rows.length} đối tượng.`
         : 'Chưa chọn đối tượng giao.',
@@ -2065,7 +2669,7 @@ export class CourseEditorStore {
       .join('\n');
     confirm(this.dialog, {
       title: 'Xuất bản khóa học?',
-      message: `Bản nháp sẽ được lưu và xuất bản.\n\nLượt học hiện có giữ nguyên phiên bản, tiến độ và kết quả. Phiên bản mới áp dụng cho lượt học mới.\n\n${details}`,
+      message: `Bản nháp đã lưu sẽ được xuất bản.\n\nLượt học hiện có giữ nguyên phiên bản, tiến độ và kết quả. Phiên bản mới áp dụng cho lượt học mới.\n\n${details}`,
       confirmLabel: 'Xuất bản',
       tone: 'primary',
       ...(requireReview ? { acknowledge: 'Tôi đã rà soát nội dung' } : {}),
@@ -2096,56 +2700,6 @@ export class CourseEditorStore {
       );
   }
 
-  /**
-   * The exam the course publish brings along: the draft's final exam when it is a draft the
-   * wizard manages (a `FIXED` one is the author's own and is published on the quiz screen), and
-   * not one this page already published on an earlier try.
-   */
-  private examToPublish(
-    finalQuizId: number | undefined,
-  ): { id: number; title: string } | undefined {
-    const exam = this.quizzesData
-      .value()
-      ?.find((quiz) => quiz.id === finalQuizId);
-    return exam &&
-      exam.status === 'DRAFT' &&
-      exam.id !== this.state.publishedExamId()
-      ? { id: exam.id, title: exam.title }
-      : undefined;
-  }
-
-  /**
-   * Fills the exam's pool from the bank as it is now, then publishes it. A refusal stops the
-   * publish: the course stays a draft and step 3 shows the reason.
-   */
-  private publishExam(
-    input: PublishInput,
-    saved: CourseDetail,
-  ): Observable<unknown> {
-    const exam = input.exam;
-    const programId = saved.revision.programId;
-    if (input.kind !== 'save' || !exam || !programId) return of(null);
-    return this.client
-      .call(assessmentV1Endpoints.quiz, { params: { id: exam.id } })
-      .pipe(
-        switchMap((pool) =>
-          this.client.call(assessmentV1Endpoints.publishQuiz, {
-            params: { id: exam.id },
-            body: { expectedVersion: pool.quiz.rowVersion },
-          }),
-        ),
-        tap(() => this.setPublishedExamId(exam.id)),
-        catchError((error: unknown) => {
-          this.setExamPublishError(toAppError(error));
-          this.setFailureShown(true);
-          this.goToStep(2);
-          this.changes.bump();
-          this.quizzesData.reload();
-          return throwError(() => error);
-        }),
-      );
-  }
-
   private publishCourse(input: PublishInput, saved: CourseDetail) {
     return this.client
       .call(courseEndpoints.publish, {
@@ -2162,26 +2716,43 @@ export class CourseEditorStore {
       .pipe(
         catchError((error: unknown) => {
           this.markRefused(error, input.targets);
+          if (toAppError(error).messageCode === FINAL_EXAM_CODE) {
+            this.setExamPublishError(toAppError(error));
+            this.setFailureShown(true);
+            this.goToStep(2);
+            this.quizzesData.reload();
+          }
           if (input.kind === 'create') {
             this.toaster.error(
               'Đã lưu nháp, chưa xuất bản',
               this.refusalText(error, input.targets),
             );
             this.moveToEditor(saved);
-          } else {
-            this.changes.bump();
-            if (input.exam && input.exam.id === this.state.publishedExamId()) {
-              this.toaster.error(
-                'Bài kiểm tra đã xuất bản, khóa học chưa xuất bản',
-                this.refusalText(error, input.targets),
-              );
-              this.setFailureShown(true);
-              this.quizzesData.reload();
-            }
+          } else if (isConflict(error)) {
+            this.followPublishConflict(saved);
           }
           return throwError(() => error);
         }),
       );
+  }
+
+  /** The draft moved on before the publish: the page shows the newer one and says who changed it. */
+  private followPublishConflict(mine: CourseDetail): void {
+    this.setFailureShown(true);
+    this.readCourse(mine.course.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (latest) => {
+          const by = latest.revision.lastSavedBy ?? 'Người khác';
+          this.setMovedOn(
+            isDraft(latest) && latest.revision.id === mine.revision.id
+              ? `${by} vừa lưu bản nháp này. Trang đã hiện nội dung mới; xem lại rồi xuất bản.`
+              : `${isDraft(latest) ? 'Người khác' : by} đã xuất bản khóa học này trước bạn.`,
+          );
+          this.arrived(latest);
+        },
+        error: () => this.setFailureShown(false),
+      });
   }
 
   /**
@@ -2234,16 +2805,5 @@ export class CourseEditorStore {
     return Number.isInteger(step)
       ? Math.max(0, Math.min(EDITOR_STEPS.length - 1, step))
       : 0;
-  }
-
-  private saveDraft(command: SaveDraftCommand) {
-    const detail = this.course$();
-    return this.client.call(courseEndpoints.saveDraft, {
-      params: {
-        courseId: detail?.course.id ?? 0,
-        revisionId: detail?.revision.id ?? 0,
-      },
-      body: command,
-    });
   }
 }

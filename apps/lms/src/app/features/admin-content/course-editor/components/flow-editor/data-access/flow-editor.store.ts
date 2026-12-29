@@ -111,10 +111,6 @@ export class FlowEditorStore {
     () =>
       `Bước chuyển (${this.state.flow().steps.length}/${FLOW_LIMITS.steps})`,
   );
-  readonly summary$ = computed(() => {
-    const { objects, steps } = this.state.flow();
-    return `${objects.length} đối tượng · ${steps.length} bước chuyển`;
-  });
 
   // ---- setters ----
 

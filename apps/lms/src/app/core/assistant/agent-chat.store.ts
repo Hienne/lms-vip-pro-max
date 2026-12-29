@@ -2,7 +2,6 @@ import {
   computed,
   DestroyRef,
   effect,
-  ErrorHandler,
   inject,
   Injectable,
   linkedSignal,
@@ -14,7 +13,6 @@ import { Router } from '@angular/router';
 import {
   agentEndpoints,
   answerFeedbackEndpoints,
-  draftingSessionEndpoints,
   type RateAnswerCommand,
   type AgentCommand,
   type AgentSkill,
@@ -55,16 +53,6 @@ export const EXPIRED_MESSAGE =
   'Yêu cầu này đã hết hạn hoặc đã được xử lý. Vui lòng yêu cầu lại trợ lý.';
 const CANCELLED_MESSAGE = 'Đã huỷ thay đổi.';
 
-/** What a file picked from "Soạn cùng trợ lý" is sent with: the user has said nothing yet. */
-export const DRAFTING_SOURCE_QUESTION = 'Soạn khóa học từ tài liệu này';
-
-/** A question with its attachment, while the attachment uploads as a drafting source. */
-interface SourceUpload {
-  readonly turnId: number;
-  readonly question: string;
-  readonly userId: string | undefined;
-  readonly file: File;
-}
 const NOT_FOUND_CODE = 'ASSISTANT-ACTION_NOT_FOUND';
 
 const WAITING: AgentReply = {
@@ -93,7 +81,6 @@ export class AgentChatStore {
   private readonly storage = inject(AgentChatStorage);
   private readonly conversations = inject(ConversationsStore);
   private readonly courseJobs = inject(CourseJobTrackerStore);
-  private readonly errorHandler = inject(ErrorHandler);
   private readonly router = inject(Router);
   private readonly location = inject(PAGE_LOCATION);
   private readonly destroyRef = inject(DestroyRef);
@@ -278,81 +265,13 @@ export class AgentChatStore {
   // ---- conversation ----------------------------------------------------------------------------
 
   /** Asks one question; ignored while another answer is on its way. */
-  ask(
-    rawQuestion: string,
-    skill?: AgentSkill,
-    attachmentDocumentId?: number,
-  ): void {
+  ask(rawQuestion: string, skill?: AgentSkill): void {
     const question = rawQuestion.trim();
     if (!question || this.isAnswering$()) return;
     const id = Math.max(0, ...this.turns$().map((t) => t.id)) + 1;
     this.setTurns([...this.turns$(), { id, question, reply: WAITING }]);
-    this.stream(id, question, skill, attachmentDocumentId);
+    this.stream(id, question, skill);
   }
-
-  /**
-   * Asks the `tao_khoa_hoc` skill with a file the user attached: the file is uploaded as a
-   * drafting source first, and the question names it, so the server's `start_course_drafting`
-   * starts a session from it for this conversation. A refused upload ends the turn with why.
-   */
-  askWithFile(rawQuestion: string, file: File): void {
-    const question = rawQuestion.trim();
-    if (!question || this.isAnswering$()) return;
-    const id = Math.max(0, ...this.turns$().map((t) => t.id)) + 1;
-    this.setTurns([...this.turns$(), { id, question, reply: WAITING }]);
-    this.setAnsweringId(id);
-    if (this.network.offline$()) {
-      this.fail(id, OFFLINE_MESSAGE);
-      return;
-    }
-    this.sourceUpload.run({
-      turnId: id,
-      question,
-      userId: this.userId(),
-      file,
-    });
-  }
-
-  /**
-   * The attachment of a question, uploaded as a drafting source; the question is then sent naming
-   * it. A refused upload ends the turn with why, for the user who asked only.
-   */
-  private readonly sourceUpload = serverMutation(
-    (upload: SourceUpload) =>
-      this.client
-        .call(draftingSessionEndpoints.uploadSource, {
-          body: { file: upload.file },
-        })
-        .pipe(
-          map((source) => ({ upload, documentId: source.documentId })),
-          catchError((error: unknown) => {
-            if (this.userId() === upload.userId) {
-              const app = toAppError(error);
-              // The daily upload cap says how long to wait on its `limit` field.
-              const limit = app.fieldErrors?.find(
-                (field) => field.field === 'limit',
-              );
-              this.fail(
-                upload.turnId,
-                app.kind === 'offline'
-                  ? OFFLINE_MESSAGE
-                  : (limit?.message ?? app.message),
-              );
-            }
-            return EMPTY;
-          }),
-        ),
-    {
-      // A failure is the turn's own text (above), not an alert or a toast.
-      errors: 'alert',
-      onSuccess: ({ upload, documentId }) => {
-        // A turn stopped while its file uploaded asks nothing.
-        if (this.userId() !== upload.userId) return;
-        if (this.state.answeringId() !== upload.turnId) return;
-        this.stream(upload.turnId, upload.question, 'tao_khoa_hoc', documentId);
-      },
-    },
-  );
 
   /**
    * Opens the panel on the user's latest conversation about this lesson, read from the server, or on
@@ -421,13 +340,8 @@ export class AgentChatStore {
     this.stream(turnId, turn.question);
   }
 
-  private stream(
-    id: number,
-    question: string,
-    skill?: AgentSkill,
-    attachmentDocumentId?: number,
-  ): void {
-    const command = this.commandFor(question, skill, attachmentDocumentId);
+  private stream(id: number, question: string, skill?: AgentSkill): void {
+    const command = this.commandFor(question, skill);
     this.setAnsweringId(id);
     if (this.network.offline$()) {
       this.fail(id, OFFLINE_MESSAGE);
@@ -490,18 +404,6 @@ export class AgentChatStore {
     this.state.history.set(false);
   }
 
-  /**
-   * "Soạn cùng trợ lý" on the new course page, with the file picked there: the panel opens on a new
-   * conversation and the file is sent as from the paperclip. While a reply is on its way the panel
-   * only opens, since that conversation cannot be left yet.
-   */
-  draftFrom(file: File): void {
-    this.open();
-    if (this.isAnswering$()) return;
-    this.clear();
-    this.askWithFile(DRAFTING_SOURCE_QUESTION, file);
-  }
-
   // ---- saved conversations ---------------------------------------------------------------------
 
   showHistory(): void {
@@ -544,26 +446,6 @@ export class AgentChatStore {
           this.setConversationId(null);
         }
       }),
-    });
-  }
-
-  /**
-   * Reads the open conversation again: the drafting session it started moved on, so a step message
-   * or a card's state is new on the server. It waits for an answer on its way; a failed read keeps
-   * what shows and goes to the error handler.
-   */
-  reloadConversation(conversationId: number): void {
-    if (this.isAnswering$() || this.state.conversationId() !== conversationId)
-      return;
-    this.loading?.unsubscribe();
-    const userId = this.userId();
-    this.loading = this.conversations.detail(conversationId).subscribe({
-      next: this.sameUser(userId, (detail) => {
-        if (this.isAnswering$()) return;
-        if (this.state.conversationId() !== detail.id) return;
-        this.setTurns(detail.turns.map(turnFromStored));
-      }),
-      error: (error: unknown) => this.errorHandler.handleError(error),
     });
   }
 
@@ -816,17 +698,12 @@ export class AgentChatStore {
   private dropStream(): void {
     this.streaming?.unsubscribe();
     this.streaming = null;
-    this.sourceUpload.reset();
   }
 
   // ---- history and storage ---------------------------------------------------------------------
 
   /** The question and the conversation it continues; the server holds the earlier turns. */
-  private commandFor(
-    question: string,
-    skill?: AgentSkill,
-    attachmentDocumentId?: number,
-  ): AgentCommand {
+  private commandFor(question: string, skill?: AgentSkill): AgentCommand {
     const conversationId = this.state.conversationId();
     const lesson = this.state.lesson();
     const context: LessonContext | undefined = lesson
@@ -840,7 +717,6 @@ export class AgentChatStore {
       message: question,
       ...(skill ? { skill } : {}),
       ...(context ? { context } : {}),
-      ...(attachmentDocumentId ? { attachmentDocumentId } : {}),
     };
     return conversationId === null ? base : { ...base, conversationId };
   }

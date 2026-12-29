@@ -752,6 +752,26 @@ count and resolution state alongside the thumbnail; answers retain their text la
 Deploy the matching `corebanking-academy` card projection and cover validation before the frontend.
 No database migration is required.
 
+## Writing a course together
+
+Several authors can work on one draft. `editingEndpoints` and `editingSocket`
+(`libs/contracts/src/lib/course/editing.*.ts`) declare the calls and both directions of the channel; the protocol,
+limits and close codes are in the backend's `docs/api/COAUTHORING.md`.
+
+- **Three independent saves.** Course settings, the chapter and lesson order, and one lesson are each saved with
+  their own version. A refused save keeps the author's work on screen. Only creating a course sends the whole tree.
+- **Text saves itself.** With live text on, a text block is a Yjs document. The page sends changes over the channel
+  and stores the block's HTML at `…/text/html` after typing stops. Saving the lesson sends `keepText: true` for such a
+  block, and the server keeps the text it holds. A save that would replace live text without it is refused.
+- **Publishing in two calls.** `publish/prepare` stops typing for everybody and names texts whose HTML is behind; the
+  page stores those and then publishes. If the page closes in between, typing opens again by itself.
+- **The channel never holds up a save.** Every screen works without it; the page then says that it does not see the
+  others.
+- **Tickets, not tokens.** The socket opens with a single-use ticket obtained over HTTP, as in the classroom.
+
+`EditingChannelMock` plays the server and a scripted second author. Live text is off in the mock by default; a spec
+turns it on with `editing.liveText = true`.
+
 ## Realtime classroom
 
 `chatRoomEndpoints` declares the authenticated map and single-use socket ticket at `/api/v1/chat-room`.

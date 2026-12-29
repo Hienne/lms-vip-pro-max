@@ -1,7 +1,7 @@
 <div class="course-rules" [class.course-rules--editing]="exam.formOpen$()">
   <p class="course-rules__note">
     Học viên cần hoàn thành các bài bắt buộc và đạt bài kiểm tra cuối khóa nếu
-    có. Thông tin khóa học, bài kiểm tra và bộ câu hỏi được lưu cùng lúc.
+    có. Bài kiểm tra và bộ câu hỏi được lưu cùng lúc.
   </p>
   <app-proposed-questions />
   @if (fill?.rulesShown$()) {
@@ -47,6 +47,11 @@
         <button uiButton size="sm" type="button" (click)="exam.retryQuizzes()">
           Thử lại
         </button>
+      </ui-alert>
+      } @if (exam.changedByOthers$()) {
+      <ui-alert tone="info">
+        Người khác vừa lưu bài kiểm tra cuối khóa. Bản của bạn vẫn ở đây nhưng
+        không lưu đè được; hủy cấu hình để xem bản mới.
       </ui-alert>
       } @if (exam.formOpen$()) { @if (exam.creating$()) {
       <p class="course-rules__note">

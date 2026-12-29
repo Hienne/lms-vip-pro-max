@@ -1,4 +1,4 @@
-import { AI_COURSE_COMPOSE_ENABLED } from '../../../core/course-jobs/course-job-access';
+import { AI_COURSE_JOBS_ENABLED } from '../../../core/course-jobs/course-job-access';
 import { TestBed } from '@angular/core/testing';
 import {
   courseContentEndpoints,
@@ -74,8 +74,8 @@ const contentOf = (decisions: readonly (ProposalState | undefined)[]) =>
     ],
   }) satisfies CourseContent;
 
-// The AI job UI is hidden while AI_COURSE_COMPOSE_ENABLED is off.
-describe.skipIf(!AI_COURSE_COMPOSE_ENABLED)(
+// The AI job UI is hidden while AI_COURSE_JOBS_ENABLED is off.
+describe.skipIf(!AI_COURSE_JOBS_ENABLED)(
   'CourseEditor step 3 with proposed questions',
   () => {
     const screen = setUpAdminScreen([

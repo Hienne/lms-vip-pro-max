@@ -237,6 +237,8 @@ export class CoursesStore {
 
   /** The row menu: what the course's state allows. */
   menuFor(row: CourseRow): readonly MenuEntry<CourseAction>[] {
+    // Somebody invited writes the content; the server refuses them everything below.
+    if (row.card.invited) return [];
     const lifecycle = row.card.lifecycleStatus?.toLowerCase();
     // The card is the latest version, so a published course being edited again reads `draft`; people
     // assigned to it prove it was published.

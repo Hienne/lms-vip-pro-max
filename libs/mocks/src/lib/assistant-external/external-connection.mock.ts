@@ -38,8 +38,8 @@ export class ExternalConnectionMock {
   }
 
   /**
-   * Answers one call of `owner`; `allowed` is whether their roles may draft with the assistant now
-   * (a Soạn cùng trợ lý role and the assistant function), which the caller decides.
+   * Answers one call of `owner`; `allowed` is whether they may connect one now (an
+   * instructor or admin with the assistant function), which the caller decides.
    */
   handle(
     endpoint: AnyEndpoint,

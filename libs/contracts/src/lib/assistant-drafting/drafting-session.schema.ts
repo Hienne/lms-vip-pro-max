@@ -4,20 +4,19 @@ import {
   CourseLevelSchema,
   CreateCourseCommandSchema,
   RequirementSchema,
-  SaveDraftCommandSchema,
+  SaveStructureCommandSchema,
 } from '../course/course.schema';
 
-// A drafting session ("Soạn cùng trợ lý", corebanking-academy `assistant/drafting`): the server
-// proposes a new course one editor step at a time from a private source document, and the author
+// A drafting session (corebanking-academy `assistant/drafting`): a Trợ lý ngoài proposes a new
+// course over MCP one editor step at a time, from a document on the author's machine, and the author
 // confirms each step with the page's own values. Steps are numbered 1..4; the editor's step index
 // is `step - 1`. Proposal field names are the course DTOs' (`defaultRequirement`, `programId`…).
 
-/** Where one step stands. A `proposing` step with no proposal yet is still being worked on. */
+/** Where one step stands. A `proposing` step waits for the Trợ lý ngoài's proposal. */
 export const DraftingStepStateSchema = z.enum([
   'proposing',
   'proposed',
   'confirmed',
-  'failed',
   'manual',
 ]);
 export type DraftingStepState = z.infer<typeof DraftingStepStateSchema>;
@@ -27,7 +26,6 @@ export const DraftingSessionStatusSchema = z.enum([
   'active',
   'finished',
   'manual',
-  'failed',
 ]);
 export type DraftingSessionStatus = z.infer<typeof DraftingSessionStatusSchema>;
 
@@ -134,9 +132,8 @@ export type AudienceProposal = z.infer<typeof AudienceProposalSchema>;
 
 const stepFields = {
   state: DraftingStepStateSchema,
-  /** Vietnamese lines for the chat message ("Chưa chọn được chương trình…"). */
+  /** Vietnamese lines on what the author should check ("Chưa chọn được chương trình…"). */
   notes: z.array(z.string()),
-  error: z.string().nullable(),
   updateTime: z.iso.datetime({ offset: true }),
 };
 
@@ -167,22 +164,6 @@ export const DraftingStepSchema = z.discriminatedUnion('step', [
 ]);
 export type DraftingStep = z.infer<typeof DraftingStepSchema>;
 
-/** The private source document (`course_source` scope: only its uploader sees it). */
-export const DraftingSourceSchema = z.object({
-  documentId: z.number().int(),
-  fileName: z.string(),
-  status: z.string(),
-});
-export type DraftingSource = z.infer<typeof DraftingSourceSchema>;
-
-/**
- * Who proposes the steps: the in-house `assistant` (from `source`), or a Trợ lý ngoài over MCP
- * (`external`), which reads the document on the author's machine: then `source` is null and
- * `sourceName` is the document's name as the Trợ lý ngoài gave it.
- */
-export const DraftingProposerSchema = z.enum(['assistant', 'external']);
-export type DraftingProposer = z.infer<typeof DraftingProposerSchema>;
-
 export const DraftingSessionSchema = z.object({
   id: z.number().int(),
   status: DraftingSessionStatusSchema,
@@ -190,44 +171,14 @@ export const DraftingSessionSchema = z.object({
   /** The draft course, once step 1 is confirmed. */
   courseId: z.number().int().nullable(),
   revisionId: z.number().int().nullable(),
-  /** The chat conversation that started the session, which gets a message per step. */
-  conversationId: z.number().int().nullable(),
-  source: DraftingSourceSchema.nullable(),
-  error: z.string().nullable(),
   /** Only the steps reached, in ascending order. */
   steps: z.array(DraftingStepSchema),
   createTime: z.iso.datetime({ offset: true }),
   updateTime: z.iso.datetime({ offset: true }),
-  proposer: DraftingProposerSchema,
-  /** The Trợ lý ngoài's document name; null for the in-house assistant. */
+  /** The document's name as the Trợ lý ngoài gave it: the file itself never leaves the author's machine. */
   sourceName: z.string().nullable(),
 });
 export type DraftingSession = z.infer<typeof DraftingSessionSchema>;
-
-/** Optional hints sent with the document; `ownerOrgId` only by an admin. */
-export const StartDraftingFieldsSchema = z.object({
-  title: z.string().trim().max(255).optional(),
-  targetLearners: z.string().trim().max(500).optional(),
-  level: CourseLevelSchema.optional(),
-  ownerOrgId: z.number().int().positive().optional(),
-});
-export type StartDraftingFields = z.infer<typeof StartDraftingFieldsSchema>;
-
-/** `fields` is the JSON text of {@link StartDraftingFields}, sent as one form field. */
-export const StartDraftingCommandSchema = z.object({
-  file: z.file(),
-  fields: z.string().optional(),
-  conversationId: z.number().int().optional(),
-});
-export type StartDraftingCommand = z.infer<typeof StartDraftingCommandSchema>;
-
-/** The chat's attachment, uploaded before the assistant starts a session from it. */
-export const UploadDraftingSourceCommandSchema = z.object({
-  file: z.file(),
-});
-export type UploadDraftingSourceCommand = z.infer<
-  typeof UploadDraftingSourceCommandSchema
->;
 
 /** Step 1: creates the draft course through the normal create path. */
 export const ConfirmBasicsCommandSchema = z.object({
@@ -235,9 +186,9 @@ export const ConfirmBasicsCommandSchema = z.object({
 });
 export type ConfirmBasicsCommand = z.infer<typeof ConfirmBasicsCommandSchema>;
 
-/** Step 2: saves the draft tree; proposed lessons keep `blocks: []`. */
+/** Step 2: saves the structure; new lessons start empty and a colleague's lessons are not touched. */
 export const ConfirmOutlineCommandSchema = z.object({
-  draft: SaveDraftCommandSchema,
+  structure: SaveStructureCommandSchema,
 });
 export type ConfirmOutlineCommand = z.infer<typeof ConfirmOutlineCommandSchema>;
 
@@ -247,7 +198,7 @@ export type ConfirmOutlineCommand = z.infer<typeof ConfirmOutlineCommandSchema>;
  * kept, only the rules are saved.
  */
 export const ConfirmRulesCommandSchema = z.object({
-  draft: SaveDraftCommandSchema,
+  structure: SaveStructureCommandSchema,
   competencyId: z.number().int().positive().nullable(),
   questions: z.array(DraftQuestionSchema),
 });
@@ -268,12 +219,3 @@ export const ConfirmDraftingStepCommandSchema = z.union([
 export type ConfirmDraftingStepCommand = z.infer<
   typeof ConfirmDraftingStepCommandSchema
 >;
-
-/** The card on a chat step message; its state is read live from the session. */
-export const DraftingCardSchema = z.object({
-  sessionId: z.number().int(),
-  step: DraftingStepNumberSchema,
-  state: DraftingStepStateSchema,
-  courseId: z.number().int().nullable(),
-});
-export type DraftingCard = z.infer<typeof DraftingCardSchema>;

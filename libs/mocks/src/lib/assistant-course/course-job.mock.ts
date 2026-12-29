@@ -19,7 +19,7 @@ import { envelopeError, envelopeOk } from '../envelope';
 // in-app mock: jobs live in memory and move one step each time the app asks about them, so the
 // owl's progress, the review screen and a reload (the list is read again) can be tried without a
 // model. The real queue, steps and model are the backend's. Starting a job is retired (HTTP 410,
-// "Soạn cùng trợ lý" replaced it): only jobs queued before, here through `queue`, still run.
+// a Trợ lý ngoài drafts courses now): only jobs queued before, here through `queue`, still run.
 
 const ok = (data: unknown): FakeReply => ({
   status: 200,

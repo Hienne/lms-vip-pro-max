@@ -1,13 +1,13 @@
-@if (fill.waitingExternal$()) {
+@if (fill.waiting$()) {
 <ui-alert
   tone="info"
   heading="Đang chờ Trợ lý ngoài đề xuất"
   class="drafting-bar"
 >
   Nhắn Trợ lý ngoài (ví dụ Claude Code) đề xuất bước này từ @if
-  (fill.externalSourceName$(); as name) { tài liệu “{{ name }}” } @else { tài
-  liệu } trên máy bạn. Các trường được điền khi đề xuất tới; bạn sửa được khi
-  điền xong hoặc khi bấm Dừng.
+  (fill.sourceName$(); as name) { tài liệu “{{ name }}” } @else { tài liệu }
+  trên máy bạn. Các trường được điền khi đề xuất tới; bạn sửa được khi điền xong
+  hoặc khi bấm Dừng.
   <button
     uiButton
     uiAlertAction
@@ -20,8 +20,8 @@
   </button>
 </ui-alert>
 } @else if (fill.working$()) {
-<ui-alert tone="info" heading="Trợ lý đang soạn…" class="drafting-bar">
-  Các trường lần lượt được điền từ tài liệu của bạn. Bạn sửa được khi trợ lý
+<ui-alert tone="info" heading="Đang điền đề xuất…" class="drafting-bar">
+  Các trường lần lượt được điền theo đề xuất của Trợ lý ngoài. Bạn sửa được khi
   điền xong hoặc khi bấm Dừng.
   <button
     uiButton
@@ -46,35 +46,6 @@
     <ui-icon name="check" size="sm" />Đã chốt
   </button>
   }
-</ui-alert>
-} @else if (fill.failed$(); as failed) {
-<ui-alert
-  tone="danger"
-  heading="Trợ lý không soạn được bước này"
-  class="drafting-bar"
->
-  {{ failed.error }}
-  <button
-    uiButton
-    uiAlertAction
-    type="button"
-    size="sm"
-    [disabled]="fill.isChanging$()"
-    (click)="fill.retry(failed.step)"
-  >
-    <ui-icon name="rotate-ccw" size="sm" />Thử lại
-  </button>
-  <button
-    uiButton
-    uiAlertAction
-    type="button"
-    variant="ghost"
-    size="sm"
-    [disabled]="fill.isChanging$()"
-    (click)="fill.fillByHand(failed.step)"
-  >
-    Tự điền
-  </button>
 </ui-alert>
 } @else if (fill.confirmStep$(); as step) {
 <ui-alert tone="info" heading="Chốt bước này" class="drafting-bar">

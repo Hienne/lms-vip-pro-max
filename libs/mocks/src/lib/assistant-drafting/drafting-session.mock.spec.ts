@@ -13,7 +13,7 @@ import {
   type FakeReply,
   type FakeRequest,
 } from '../backend/fake-backend';
-import { SEED_PASSWORD } from '../backend/seed';
+import { SEED_PASSWORD, SEED_USERS } from '../backend/seed';
 import {
   audienceProposalFixture,
   basicsProposalFixture,
@@ -22,7 +22,6 @@ import {
   rulesProposalFixture,
 } from './drafting-session.fixtures';
 import {
-  DRAFTING_UPLOADS_PER_DAY,
   DraftingSessionMock,
   publishBlockersOf,
   type DraftingCourses,
@@ -33,13 +32,6 @@ const request = (
   params: Record<string, string> = {},
 ): FakeRequest => ({ token: null, body, params, query: {} }) as FakeRequest;
 
-const form = (fields?: Record<string, unknown>) => {
-  const data = new FormData();
-  data.set('file', new File(['x'], 'quy-trinh.pdf'));
-  if (fields) data.set('fields', JSON.stringify(fields));
-  return data;
-};
-
 const code = (reply: FakeReply | undefined) => reply?.body.messageCode;
 
 /** Every success is parsed by the endpoint's own response schema. */
@@ -48,11 +40,12 @@ const parsed = (endpoint: AnyEndpoint, reply: FakeReply | undefined) => {
   return endpoint.response.parse(reply?.body.data);
 };
 
-const draft = {
-  expectedVersion: 1,
+const structure = {
+  expectedStructureVersion: 0,
   defaultRequirement: 'mandatory',
   objectives: [],
   chapters: [],
+  deletedLessons: [],
 };
 
 const confirmBody = (session: DraftingSession, step: number): unknown => {
@@ -65,10 +58,10 @@ const confirmBody = (session: DraftingSession, step: number): unknown => {
       course: { ownerOrgId: 1, code: basics.code, title: basics.title },
     };
   }
-  if (step === 2) return { draft };
+  if (step === 2) return { structure };
   if (step === 3)
     return {
-      draft: { ...draft, programId: 1 },
+      structure: { ...structure, programId: 1 },
       competencyId: 4,
       questions: rulesProposalFixture.questions,
     };
@@ -86,11 +79,8 @@ describe('DraftingSessionMock', () => {
     owner = 'a',
   ) => mock.handle(endpoint, request(body, params), owner);
 
-  const start = (fields?: Record<string, unknown>): DraftingSession =>
-    parsed(
-      draftingSessionEndpoints.start,
-      call(draftingSessionEndpoints.start, form(fields)),
-    ) as DraftingSession;
+  const start = (owner = 'a'): DraftingSession =>
+    DraftingSessionSchema.parse(mock.startExternal(owner, 'quy-trinh.pdf'));
 
   const get = (id: number, owner = 'a'): DraftingSession =>
     parsed(
@@ -106,17 +96,10 @@ describe('DraftingSessionMock', () => {
   const stepOf = (session: DraftingSession, step: number) =>
     session.steps.find((item) => item.step === step);
 
-  /** Polls until the current step is no longer proposing. */
+  /** The Trợ lý ngoài proposes the step the session waits on. */
   const ready = (id: number): DraftingSession => {
-    let session = get(id);
-    for (
-      let i = 0;
-      i < 10 && stepOf(session, session.currentStep)?.state === 'proposing';
-      i++
-    ) {
-      session = get(id);
-    }
-    return session;
+    mock.proposeExternal('a', id);
+    return get(id);
   };
 
   const confirm = (session: DraftingSession, step = session.currentStep) =>
@@ -132,27 +115,23 @@ describe('DraftingSessionMock', () => {
     expect(mock.answers(authV1Endpoints.login)).toBe(false);
   });
 
-  it('starts at step 1 proposing and is ready after the configured polls', () => {
-    mock.pollsBeforeProposal = 2;
-    const session = start({ title: 'Đối soát cuối ngày' });
-    expect(session.currentStep).toBe(1);
-    expect(stepOf(session, 1)).toMatchObject({
+  it('waits on step 1 however often it is read, and fills when the Trợ lý ngoài proposes', () => {
+    const session = start();
+    expect(session).toMatchObject({
+      currentStep: 1,
+      sourceName: 'quy-trinh.pdf',
+    });
+    for (let i = 0; i < 5; i++) get(session.id);
+    expect(stepOf(get(session.id), 1)).toMatchObject({
       state: 'proposing',
       proposal: null,
     });
-    expect(session.source?.fileName).toBe('quy-trinh.pdf');
 
-    expect(stepOf(get(session.id), 1)?.state).toBe('proposing');
-    expect(stepOf(get(session.id), 1)?.state).toBe('proposing');
-    const third = stepOf(get(session.id), 1);
-    expect(third?.state).toBe('proposed');
-    expect(third?.proposal).toMatchObject({ title: 'Đối soát cuối ngày' });
-  });
+    mock.proposeExternal('a', session.id);
 
-  it('is ready on the first poll when no polls are asked for', () => {
-    mock.pollsBeforeProposal = 0;
-    const session = start();
     expect(stepOf(get(session.id), 1)?.state).toBe('proposed');
+    expect(mock.proposeExternal('a', session.id)).toBeUndefined();
+    expect(mock.proposeExternal('b', session.id)).toBeUndefined();
   });
 
   it('walks a session through all four steps', () => {
@@ -239,7 +218,7 @@ describe('DraftingSessionMock', () => {
     expect(code(confirm(ready(session.id), 2))).toBe('CORE-VALIDATION_FAILED');
   });
 
-  it('confirms a step 2 outline whose proposed lesson already has content: what is on the page', () => {
+  it('confirms a step 2 outline of fewer lessons than proposed: what is on the page', () => {
     let session = ready(start().id);
     session = parsed(
       draftingSessionEndpoints.confirm,
@@ -251,8 +230,8 @@ describe('DraftingSessionMock', () => {
     const confirmed = call(
       draftingSessionEndpoints.confirm,
       {
-        draft: {
-          ...draft,
+        structure: {
+          ...structure,
           chapters: [
             {
               title: 'Chương 1',
@@ -261,18 +240,6 @@ describe('DraftingSessionMock', () => {
                   title: lesson.title,
                   lessonType: 'content',
                   estimatedDurationSeconds: 600,
-                  isRequired: true,
-                  blocks: [
-                    {
-                      blockType: 'text',
-                      title: 'Văn bản',
-                      body: 'Nội dung',
-                      completionMode: 'manual',
-                      isRequired: true,
-                      assets: [],
-                      steps: [],
-                    },
-                  ],
                 },
               ],
             },
@@ -299,17 +266,17 @@ describe('DraftingSessionMock', () => {
       });
     const questions = rulesProposalFixture.questions;
 
-    const noCompetency = at({ draft, competencyId: null, questions });
+    const noCompetency = at({ structure, competencyId: null, questions });
     expect(code(noCompetency)).toBe('CORE-VALIDATION_FAILED');
     expect(noCompetency?.body.errors?.[0]?.field).toBe('competencyId');
-    const noProgramme = at({ draft, competencyId: 4, questions });
+    const noProgramme = at({ structure, competencyId: 4, questions });
     expect(noProgramme?.body.errors?.[0]?.field).toBe('draft.programId');
     expect(get(session.id).currentStep).toBe(3);
 
     // with every question removed, only the rules are saved
     const kept = parsed(
       draftingSessionEndpoints.confirm,
-      at({ draft, competencyId: null, questions: [] }),
+      at({ structure, competencyId: null, questions: [] }),
     ) as DraftingSession;
     expect(kept.currentStep).toBe(4);
   });
@@ -318,43 +285,13 @@ describe('DraftingSessionMock', () => {
     const session = ready(start().id);
     const reply = call(
       draftingSessionEndpoints.confirm,
-      { draft },
+      { structure },
       {
         sessionId: String(session.id),
         step: '1',
       },
     );
     expect(code(reply)).toBe('CORE-VALIDATION_FAILED');
-  });
-
-  it('fails the step it is told to, then proposes it again', () => {
-    mock.failNext(2);
-    let session = ready(start().id);
-    session = parsed(
-      draftingSessionEndpoints.confirm,
-      confirm(session),
-    ) as DraftingSession;
-    session = ready(session.id);
-    const failed = stepOf(session, 2);
-    expect(failed?.state).toBe('failed');
-    expect(failed?.error).toBeTruthy();
-    expect(session.status).toBe('failed');
-    expect(session.error).toBe(failed?.error);
-
-    session = parsed(
-      draftingSessionEndpoints.proposeAgain,
-      call(draftingSessionEndpoints.proposeAgain, null, {
-        sessionId: String(session.id),
-        step: '2',
-      }),
-    ) as DraftingSession;
-    expect(session.status).toBe('active');
-    expect(stepOf(session, 2)).toMatchObject({
-      state: 'proposing',
-      proposal: null,
-      error: null,
-    });
-    expect(stepOf(ready(session.id), 2)?.state).toBe('proposed');
   });
 
   it('answers a taken code with LEARNING-DUPLICATE and proposes a new code', () => {
@@ -378,27 +315,7 @@ describe('DraftingSessionMock', () => {
     ).toMatchObject({ currentStep: 2 });
   });
 
-  it('tells the chat the code it proposes after a taken one', () => {
-    const told: { step: number; notes: readonly string[] }[] = [];
-    const session = ready(start().id);
-    mock.onStepReady = (_owner, _session, step) =>
-      told.push({ step: step.step, notes: step.notes });
-    const taken = (session.steps[0].proposal as { code: string }).code;
-    mock.takeCodeOnConfirm(taken);
-
-    confirm(session);
-
-    const fresh = (get(session.id).steps[0].proposal as { code: string }).code;
-    expect(told).toHaveLength(1);
-    expect(told[0].step).toBe(1);
-    expect(told[0].notes.at(-1)).toBe(
-      `Mã ${taken} đã có; trợ lý đề xuất mã ${fresh}.`,
-    );
-  });
-
-  it('proposes only the new code after a taken one on a step filled by hand, and tells the chat', () => {
-    const told: number[] = [];
-    mock.onStepReady = (_owner, _session, step) => told.push(step.step);
+  it('proposes only the new code after a taken one on a step filled by hand', () => {
     const session = start();
     call(draftingSessionEndpoints.stop, null, {
       sessionId: String(session.id),
@@ -419,8 +336,7 @@ describe('DraftingSessionMock', () => {
       basicsProposalFixture.code,
     );
     expect(stepOf(next, 1)?.state).toBe('manual');
-    expect(told).toEqual([1]);
-    // Only a proposed or failed current step is proposed again.
+    // Only a proposed current step is proposed again.
     expect(
       call(draftingSessionEndpoints.proposeAgain, null, {
         sessionId: String(session.id),
@@ -495,14 +411,10 @@ describe('DraftingSessionMock', () => {
         }),
       ) as DraftingSession;
     const readyWith = (id: number) => {
-      let session = read(id);
-      for (
-        let i = 0;
-        i < 10 && stepOf(session, session.currentStep)?.state === 'proposing';
-        i++
-      )
-        session = read(id);
-      return session;
+      // The mock proposes with the courses of the last call.
+      read(id);
+      mock.proposeExternal('a', id);
+      return read(id);
     };
     const confirmWith = (session: DraftingSession) =>
       parsed(
@@ -561,7 +473,7 @@ describe('DraftingSessionMock', () => {
     ]);
   });
 
-  it('stops a proposing step into manual, and switches a step to manual', () => {
+  it('stops a proposing step into manual, which is then confirmed but not proposed again', () => {
     const session = start();
     const stopped = parsed(
       draftingSessionEndpoints.stop,
@@ -571,45 +483,15 @@ describe('DraftingSessionMock', () => {
     ) as DraftingSession;
     expect(stepOf(stopped, 1)?.state).toBe('manual');
     expect(stepOf(get(session.id), 1)?.state).toBe('manual');
-
-    const other = ready(start().id);
-    const manual = parsed(
-      draftingSessionEndpoints.manual,
-      call(draftingSessionEndpoints.manual, null, {
-        sessionId: String(other.id),
-        step: '1',
-      }),
-    ) as DraftingSession;
-    expect(manual.status).toBe('manual');
-    expect(stepOf(manual, 1)?.state).toBe('manual');
-    // The assistant's part is over: nothing is confirmed or proposed again through the session.
-    expect(code(confirm(manual, 1))).toBe('CORE-VALIDATION_FAILED');
     expect(
       code(
         call(draftingSessionEndpoints.proposeAgain, null, {
-          sessionId: String(other.id),
+          sessionId: String(session.id),
           step: '1',
         }),
       ),
     ).toBe('CORE-VALIDATION_FAILED');
-    expect(get(other.id).steps).toHaveLength(1);
-  });
-
-  it('fills a failed step by hand: the session ends as manual', () => {
-    mock.failNext(1);
-    const failed = ready(start().id);
-    expect(failed.status).toBe('failed');
-
-    const manual = parsed(
-      draftingSessionEndpoints.manual,
-      call(draftingSessionEndpoints.manual, null, {
-        sessionId: String(failed.id),
-        step: '1',
-      }),
-    ) as DraftingSession;
-
-    expect(manual).toMatchObject({ status: 'manual', error: null });
-    expect(stepOf(manual, 1)).toMatchObject({ state: 'manual', error: null });
+    expect(confirm(stopped, 1)?.body.status).toBe('SUCCESS');
   });
 
   it('keeps a session private to its owner', () => {
@@ -629,77 +511,18 @@ describe('DraftingSessionMock', () => {
     ).toBeNull();
   });
 
-  it('refuses a start without a file and uploads a chat source', () => {
-    expect(code(call(draftingSessionEndpoints.start, new FormData()))).toBe(
-      'CORE-VALIDATION_FAILED',
-    );
-    const data = new FormData();
-    data.set('file', new File(['x'], 'tai-lieu.docx'));
-    expect(
-      parsed(
-        draftingSessionEndpoints.uploadSource,
-        call(draftingSessionEndpoints.uploadSource, data),
-      ),
-    ).toMatchObject({
-      fileName: 'tai-lieu.docx',
+  it('waits again after "Đề xuất lại" until the next proposal', () => {
+    const { id } = ready(start().id);
+    call(draftingSessionEndpoints.proposeAgain, null, {
+      sessionId: String(id),
+      step: '1',
     });
-  });
-
-  it('refuses an upload past the daily cap of unused sources, saying how long to wait', () => {
-    const upload = () => {
-      const data = new FormData();
-      data.set('file', new File(['x'], 'tai-lieu.docx'));
-      return call(draftingSessionEndpoints.uploadSource, data);
-    };
-    for (let i = 0; i < DRAFTING_UPLOADS_PER_DAY; i++)
-      expect(upload()?.body.status).toBe('SUCCESS');
-
-    const refused = upload();
-
-    expect(code(refused)).toBe('ASSISTANT-JOB_RATE_LIMITED');
-    expect(refused?.body.errors?.[0]).toMatchObject({
-      field: 'limit',
-      code: 'DAILY_UPLOAD_LIMIT',
+    for (let i = 0; i < 5; i++) get(id);
+    expect(stepOf(get(id), 1)).toMatchObject({
+      state: 'proposing',
+      proposal: null,
     });
-  });
-
-  describe('a session a Trợ lý ngoài drives', () => {
-    it('starts with no source, waits on step 1 however often it is read, and fills when proposed', () => {
-      const started = mock.startExternal('a', 'quy-trinh-doi-soat.pdf');
-      expect(started).toMatchObject({
-        proposer: 'external',
-        sourceName: 'quy-trinh-doi-soat.pdf',
-        source: null,
-      });
-      for (let i = 0; i < 5; i++) get(started.id);
-      expect(stepOf(get(started.id), 1)?.state).toBe('proposing');
-
-      mock.proposeExternal('a', started.id);
-      const filled = get(started.id);
-      expect(stepOf(filled, 1)).toMatchObject({ state: 'proposed' });
-      expect(stepOf(filled, 1)?.proposal).not.toBeNull();
-    });
-
-    it('waits again after "Đề xuất lại" until the next proposal', () => {
-      const { id } = mock.startExternal('a', 'tai-lieu.pdf');
-      mock.proposeExternal('a', id);
-      call(draftingSessionEndpoints.proposeAgain, null, {
-        sessionId: String(id),
-        step: '1',
-      });
-      for (let i = 0; i < 5; i++) get(id);
-      expect(stepOf(get(id), 1)).toMatchObject({
-        state: 'proposing',
-        proposal: null,
-      });
-    });
-
-    it('keeps the in-house sessions as they were', () => {
-      expect(start()).toMatchObject({
-        proposer: 'assistant',
-        sourceName: null,
-      });
-    });
+    expect(stepOf(ready(id), 1)?.state).toBe('proposed');
   });
 });
 
@@ -727,13 +550,27 @@ describe('FakeBackend drafting sessions', () => {
         body: { username, password: SEED_PASSWORD },
       })?.body.data as { accessToken: string }
     ).accessToken;
-  const startAs = (token: string | null) =>
-    backend.handle(draftingSessionEndpoints.start, {
+  /** `giangvien`: the owner of every session below. */
+  const OWNER = SEED_USERS.find((user) => user.username === 'giangvien')
+    ?.userId as string;
+  const started = (): DraftingSession =>
+    backend.draftingSessions.startExternal(OWNER, 'quy-trinh.pdf');
+  const readAs = (token: string | null, id: number) =>
+    backend.handle(draftingSessionEndpoints.get, {
       token,
-      params: {},
+      params: { sessionId: String(id) },
       query: {},
-      body: form(),
+      body: null,
     });
+  /** The session read through the backend, which hands the mock its courses, then proposed. */
+  const proposedAs = (token: string, id: number): DraftingSession => {
+    readAs(token, id);
+    backend.draftingSessions.proposeExternal(OWNER, id);
+    return parsed(
+      draftingSessionEndpoints.get,
+      readAs(token, id),
+    ) as DraftingSession;
+  };
 
   it('answers the drafting endpoints', () => {
     for (const endpoint of Object.values(draftingSessionEndpoints)) {
@@ -741,9 +578,10 @@ describe('FakeBackend drafting sessions', () => {
     }
   });
 
-  it('lets an instructor start a session and refuses a learner', () => {
-    expect(startAs(login('giangvien'))?.body.status).toBe('SUCCESS');
-    const refused = startAs(login('hocvien'));
+  it('lets an instructor read a session and refuses a learner', () => {
+    const { id } = started();
+    expect(readAs(login('giangvien'), id)?.body.status).toBe('SUCCESS');
+    const refused = readAs(login('hocvien'), id);
     expect(refused?.status).toBe(403);
     expect(code(refused)).toBe('CORE-ACCESS_DENIED');
   });
@@ -755,33 +593,13 @@ describe('FakeBackend drafting sessions', () => {
       body: unknown,
       params: Record<string, string>,
     ) => backend.handle(endpoint, { token, params, query: {}, body });
-    const proposed = (id: number): DraftingSession => {
-      let session = parsed(
-        draftingSessionEndpoints.get,
-        at(draftingSessionEndpoints.get, null, { sessionId: String(id) }),
-      ) as DraftingSession;
-      for (let i = 0; i < 10 && session.steps[0].state === 'proposing'; i++) {
-        session = parsed(
-          draftingSessionEndpoints.get,
-          at(draftingSessionEndpoints.get, null, { sessionId: String(id) }),
-        ) as DraftingSession;
-      }
-      return session;
-    };
     const confirmAt = (session: DraftingSession, body: unknown) =>
       at(draftingSessionEndpoints.confirm, body, {
         sessionId: String(session.id),
         step: '1',
       });
 
-    const first = proposed(
-      (
-        parsed(
-          draftingSessionEndpoints.start,
-          startAs(token),
-        ) as DraftingSession
-      ).id,
-    );
+    const first = proposedAs(token, started().id);
     const body = confirmBody(first, 1) as { course: { code: string } };
     const confirmed = parsed(
       draftingSessionEndpoints.confirm,
@@ -804,18 +622,11 @@ describe('FakeBackend drafting sessions', () => {
     ).toBe(confirmed.courseId);
 
     // Another session confirming the code that course now has is refused like the server does.
-    const second = proposed(
-      (
-        parsed(
-          draftingSessionEndpoints.start,
-          startAs(token),
-        ) as DraftingSession
-      ).id,
-    );
+    const second = proposedAs(token, started().id);
     const refused = confirmAt(second, body);
     expect(code(refused)).toBe('LEARNING-DUPLICATE');
     expect(refused?.body.errors?.[0]?.field).toBe('course.code');
-    expect(proposed(second.id).courseId).toBeNull();
+    expect(proposedAs(token, second.id).courseId).toBeNull();
   });
 
   it('saves a confirmed outline with empty lessons and marks the revision AI made', () => {
@@ -825,27 +636,13 @@ describe('FakeBackend drafting sessions', () => {
       body: unknown,
       params: Record<string, string>,
     ) => backend.handle(endpoint, { token, params, query: {}, body });
-    const ready = (id: number): DraftingSession => {
-      let session: DraftingSession;
-      let i = 0;
-      do {
-        session = parsed(
-          draftingSessionEndpoints.get,
-          at(draftingSessionEndpoints.get, null, { sessionId: String(id) }),
-        ) as DraftingSession;
-      } while (++i < 10 && session.steps.at(-1)?.state === 'proposing');
-      return session;
-    };
+    const ready = (id: number) => proposedAs(token, id);
     const confirmAt = (session: DraftingSession, step: number, body: unknown) =>
       at(draftingSessionEndpoints.confirm, body, {
         sessionId: String(session.id),
         step: String(step),
       });
-    const started = parsed(
-      draftingSessionEndpoints.start,
-      startAs(token),
-    ) as DraftingSession;
-    const first = ready(started.id);
+    const first = ready(started().id);
     const created = parsed(
       draftingSessionEndpoints.confirm,
       confirmAt(first, 1, {
@@ -857,22 +654,20 @@ describe('FakeBackend drafting sessions', () => {
     const before = parsed(
       courseEndpoints.getCourse,
       at(courseEndpoints.getCourse, null, courseParams),
-    ) as { revision: { rowVersion: number } };
+    ) as { revision: { structureVersion?: number } };
 
     const confirmed = parsed(
       draftingSessionEndpoints.confirm,
       confirmAt(atStepTwo, 2, {
-        draft: {
-          ...draft,
-          expectedVersion: before.revision.rowVersion,
+        structure: {
+          ...structure,
+          expectedStructureVersion: before.revision.structureVersion ?? 0,
           chapters: outlineProposalFixture.chapters.map((chapter) => ({
             title: chapter.title,
             lessons: chapter.lessons.map((lesson) => ({
               title: lesson.title,
               lessonType: 'content',
               estimatedDurationSeconds: 600,
-              isRequired: true,
-              blocks: [],
             })),
           })),
         },
@@ -905,17 +700,7 @@ describe('FakeBackend drafting sessions', () => {
       params: Record<string, string>,
       query: Record<string, string> = {},
     ) => backend.handle(endpoint, { token, params, query, body });
-    const ready = (id: number): DraftingSession => {
-      let session: DraftingSession;
-      let i = 0;
-      do {
-        session = parsed(
-          draftingSessionEndpoints.get,
-          at(draftingSessionEndpoints.get, null, { sessionId: String(id) }),
-        ) as DraftingSession;
-      } while (++i < 10 && session.steps.at(-1)?.state === 'proposing');
-      return session;
-    };
+    const ready = (id: number) => proposedAs(token, id);
     const confirmAt = (session: DraftingSession, step: number, body: unknown) =>
       at(draftingSessionEndpoints.confirm, body, {
         sessionId: String(session.id),
@@ -927,7 +712,7 @@ describe('FakeBackend drafting sessions', () => {
         at(courseEndpoints.getCourse, null, { courseId: String(courseId) }),
       ) as {
         revision: {
-          rowVersion: number;
+          structureVersion?: number;
           programId: number | null;
           aiGenerated?: boolean;
         };
@@ -949,13 +734,9 @@ describe('FakeBackend drafting sessions', () => {
         ) as { items: { contentPreview: string }[] }
       ).items.map((item) => item.contentPreview);
 
-    const started = parsed(
-      draftingSessionEndpoints.start,
-      startAs(token),
-    ) as DraftingSession;
     let session = parsed(
       draftingSessionEndpoints.confirm,
-      confirmAt(ready(started.id), 1, {
+      confirmAt(ready(started().id), 1, {
         course: { ownerOrgId: 1, code: 'AI-RULES01', title: 'Đối soát' },
       }),
     ) as DraftingSession;
@@ -963,9 +744,10 @@ describe('FakeBackend drafting sessions', () => {
     session = parsed(
       draftingSessionEndpoints.confirm,
       confirmAt(session, 2, {
-        draft: {
-          ...draft,
-          expectedVersion: course(session.courseId).revision.rowVersion,
+        structure: {
+          ...structure,
+          expectedStructureVersion:
+            course(session.courseId).revision.structureVersion ?? 0,
         },
       }),
     ) as DraftingSession;
@@ -977,11 +759,12 @@ describe('FakeBackend drafting sessions', () => {
     const confirmed = parsed(
       draftingSessionEndpoints.confirm,
       confirmAt(session, 3, {
-        draft: {
-          ...draft,
+        structure: {
+          ...structure,
           programId: 1,
           rewardPoints: 25,
-          expectedVersion: course(session.courseId).revision.rowVersion,
+          expectedStructureVersion:
+            course(session.courseId).revision.structureVersion ?? 0,
         },
         competencyId: 1,
         questions: [kept],
@@ -996,6 +779,6 @@ describe('FakeBackend drafting sessions', () => {
   });
 
   it('refuses a token it did not issue, like every endpoint the backend serves', () => {
-    expect(startAs('real-backend-token')?.status).toBe(401);
+    expect(readAs('real-backend-token', 1)?.status).toBe(401);
   });
 });

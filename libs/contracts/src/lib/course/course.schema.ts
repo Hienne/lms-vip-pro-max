@@ -7,9 +7,9 @@ import { RatingSummarySchema } from '../feedback/feedback.schema';
 
 // Mirrors the backend's course authoring endpoints (/api/v1/courses, /api/v1/instructor,
 // /api/v1/learning-assets). A course has revisions: one draft at a time and the published ones,
-// which are frozen. A draft is saved whole: chapters, lessons and blocks are not edited one by one,
-// and every save issues new ids for them (order follows the arrays). Every row carries
-// `rowVersion`, sent back as `expectedVersion`.
+// which are frozen. A draft is saved whole: chapters, lessons and blocks are not edited one by one
+// (order follows the arrays). A row sent with its id keeps it, one without an id is new, and a row
+// left out is deleted. Every row carries `rowVersion`, sent back as `expectedVersion`.
 //
 // Status fields the backend has not enumerated yet (`lifecycleStatus`, `publicationState`,
 // `learningStatus`, a revision's `state`, a share's or an asset's `status`) are plain strings until
@@ -127,8 +127,12 @@ export const CourseRevisionSchema = z.object({
   reviewConfirmedAt: BackendDateTimeSchema.nullish(),
   /** Send it as `expectedVersion` to save or publish this revision. */
   rowVersion: z.number().int(),
+  /** Send it as `expectedStructureVersion`: it moves with the structure, not with a lesson's content. */
+  structureVersion: z.number().int().optional(),
   createTime: BackendDateTimeSchema.nullish(),
   updateTime: BackendDateTimeSchema.nullish(),
+  /** The full name of whoever saved or published the revision last, at `updateTime`; authors only. */
+  lastSavedBy: z.string().nullish(),
 });
 export type CourseRevision = z.infer<typeof CourseRevisionSchema>;
 
@@ -201,6 +205,11 @@ export const CourseLessonSchema = z.object({
   updateTime: BackendDateTimeSchema.nullish(),
   /** Set for a lesson the AI manages; read-only, the server keeps it (a save never sends it). */
   aiState: LessonAiStateSchema.nullish(),
+  /**
+   * The full name of whoever changed the lesson last, at `updateTime`; read-only. `null` for a
+   * learner, and for a lesson copied from the previous revision that nobody has changed since.
+   */
+  lastEditedBy: z.string().nullish(),
 });
 export type CourseLesson = z.infer<typeof CourseLessonSchema>;
 
@@ -328,6 +337,16 @@ const chapterDetail = <B extends typeof LessonBlockSchema>(block: B) =>
     lessons: z.array(lessonDetail(block)),
   });
 
+/** What the reader may do with the course; `null` for a learner. */
+export const CourseAuthoringSchema = z.object({
+  /** False for a Người cùng soạn: writes the content, does not run the course. */
+  manages: z.boolean(),
+  /** The names, for somebody who may not read the programme of another Nhóm. */
+  programName: z.string().nullable(),
+  moduleName: z.string().nullable(),
+});
+export type CourseAuthoring = z.infer<typeof CourseAuthoringSchema>;
+
 const courseDetail = <B extends typeof LessonBlockSchema>(block: B) =>
   z.object({
     course: CourseSchema,
@@ -337,6 +356,7 @@ const courseDetail = <B extends typeof LessonBlockSchema>(block: B) =>
     completionRule: CourseCompletionRuleSchema.nullish(),
     /** The `FINAL_EXAM` quiz the revision must pass to complete; `null` when it has none. */
     finalQuizId: z.number().int().nullable().default(null),
+    authoring: CourseAuthoringSchema.nullish(),
   });
 
 export const BlockDetailSchema = blockDetail(AuthoredLessonBlockSchema);
@@ -393,6 +413,8 @@ export const CourseCardSchema = z.object({
   progressPercent: z.number().nullish(),
   dueAt: BackendDateTimeSchema.nullish(),
   assigned: z.boolean().nullish(),
+  /** In the instructor list: the caller was invited to write this course and does not manage it. */
+  invited: z.boolean().nullish(),
   overdue: z.boolean().nullish(),
   updateTime: BackendDateTimeSchema.nullish(),
   /** The learner's cycle, dates and resume point (the server's results, `nullish` in the instructor list). */
@@ -489,6 +511,10 @@ export const StepInputSchema = z.object({
 export type StepInput = z.infer<typeof StepInputSchema>;
 
 export const BlockInputSchema = z.object({
+  /** The saved block of this draft the row is; left out for a new one. */
+  blockId: z.number().int().positive().optional(),
+  /** The author did not touch this text: the server keeps what it has, which others may be typing. */
+  keepText: z.boolean().optional(),
   blockType: BlockTypeSchema,
   title: z.string().max(COURSE_LIMITS.title),
   body: z.string().max(COURSE_LIMITS.body).optional(),
@@ -529,6 +555,8 @@ export const BlockInputSchema = z.object({
 export type BlockInput = z.infer<typeof BlockInputSchema>;
 
 export const LessonInputSchema = z.object({
+  /** The saved lesson of this draft the row is, in whichever chapter; left out for a new one. */
+  lessonId: z.number().int().positive().optional(),
   title: z.string().max(COURSE_LIMITS.title),
   lessonType: LessonTypeSchema,
   estimatedDurationSeconds: z.number().min(0).max(COURSE_LIMITS.lessonSeconds),
@@ -542,14 +570,17 @@ export const LessonInputSchema = z.object({
 export type LessonInput = z.infer<typeof LessonInputSchema>;
 
 export const ChapterInputSchema = z.object({
+  /** The saved chapter of this draft the row is; left out for a new one. */
+  chapterId: z.number().int().positive().optional(),
   title: z.string().max(COURSE_LIMITS.title),
   lessons: z.array(LessonInputSchema).max(COURSE_LIMITS.items),
 });
 export type ChapterInput = z.infer<typeof ChapterInputSchema>;
 
 /**
- * Replaces the whole draft tree (`DraftRequest`). `expectedVersion` is the draft revision's
- * `rowVersion`; read the tree again after a save, since its ids change.
+ * Saves the whole draft tree (`DraftRequest`). `expectedVersion` is the draft revision's
+ * `rowVersion`. Rows are matched by the ids sent; an id of another draft, or one sent twice, is
+ * refused (`LEARNING-INVALID_REFERENCE`) and nothing is saved.
  */
 export const SaveDraftCommandSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
@@ -579,6 +610,54 @@ export const SaveDraftCommandSchema = z.object({
   finalQuizId: z.number().int().positive().optional(),
 });
 export type SaveDraftCommand = z.infer<typeof SaveDraftCommandSchema>;
+
+/** Saves one lesson. `expectedVersion` is the lesson's own `rowVersion`. */
+export const SaveLessonCommandSchema = z.object({
+  expectedVersion: z.number().int().nonnegative(),
+  lesson: LessonInputSchema,
+});
+export type SaveLessonCommand = z.infer<typeof SaveLessonCommandSchema>;
+
+/** A saved lesson is only its id here; the other fields are for a new one, which starts empty. */
+export const StructureLessonSchema = z.object({
+  lessonId: z.number().int().positive().optional(),
+  title: z.string().max(COURSE_LIMITS.title).optional(),
+  lessonType: LessonTypeSchema.optional(),
+  estimatedDurationSeconds: z
+    .number()
+    .min(0)
+    .max(COURSE_LIMITS.lessonSeconds)
+    .optional(),
+});
+export type StructureLesson = z.infer<typeof StructureLessonSchema>;
+
+/**
+ * Saves the course information, the chapters and the order of the lessons (`StructureRequest`);
+ * it cannot carry lesson content. `expectedStructureVersion` is the revision's `structureVersion`.
+ * Every lesson that is gone is named in `deletedLessons` with the version its remover saw.
+ */
+export const SaveStructureCommandSchema = SaveDraftCommandSchema.omit({
+  expectedVersion: true,
+  chapters: true,
+}).extend({
+  expectedStructureVersion: z.number().int().nonnegative(),
+  chapters: z
+    .array(
+      z.object({
+        chapterId: z.number().int().positive().optional(),
+        title: z.string().max(COURSE_LIMITS.title),
+        lessons: z.array(StructureLessonSchema).max(COURSE_LIMITS.items),
+      }),
+    )
+    .max(COURSE_LIMITS.items),
+  deletedLessons: z.array(
+    z.object({
+      lessonId: z.number().int().positive(),
+      expectedVersion: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type SaveStructureCommand = z.infer<typeof SaveStructureCommandSchema>;
 
 /**
  * Creates the course and its first draft. Without `draft` the draft is empty; with it the whole

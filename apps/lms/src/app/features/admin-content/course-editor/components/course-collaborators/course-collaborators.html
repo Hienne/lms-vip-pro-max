@@ -1,0 +1,110 @@
+<div class="course-collaborators">
+  <p class="course-collaborators__note">
+    Người cùng soạn sửa được chương, bài học và bài kiểm tra của bài. Thông tin
+    khóa học, xuất bản, giao học và kết quả vẫn do người quản lý khóa học làm.
+  </p>
+
+  @if (store.loadError$(); as error) {
+  <ui-error-state
+    title="Không tải được danh sách người cùng soạn"
+    [message]="error.message"
+    (retry)="store.retryLoad()"
+  />
+  } @else if (store.isLoading$() && !store.people$().length) {
+  <span uiSpinner></span>
+  } @else if (store.people$().length) {
+  <ul class="course-collaborators__list" aria-label="Người cùng soạn">
+    @for (person of store.people$(); track person.userId) {
+    <li class="course-collaborators__person">
+      <div class="course-collaborators__who">
+        <span class="course-collaborators__name"
+          >{{ person.fullName }}{{ person.me ? ' (bạn)' : '' }}</span
+        >
+        <span class="course-collaborators__note"
+          >{{ person.teamName ?? 'Chưa thuộc Nhóm nào' }}</span
+        >
+        @if (!person.active) {
+        <span class="course-collaborators__note"
+          >Không còn sửa được: đã đổi vai trò, bị khóa hoặc chuyển đơn vị.</span
+        >
+        }
+      </div>
+      @if (store.manages$()) {
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        [attr.aria-label]="'Gỡ ' + person.fullName"
+        [disabled]="store.isBusy$()"
+        (click)="store.askToRemove(person)"
+      >
+        Gỡ
+      </button>
+      } @else if (person.me) {
+      <button
+        uiButton
+        type="button"
+        size="sm"
+        [disabled]="store.isBusy$()"
+        (click)="store.askToLeave(person)"
+      >
+        Rời khóa học
+      </button>
+      }
+    </li>
+    }
+  </ul>
+  } @else {
+  <p class="course-collaborators__note">Chưa mời ai cùng soạn.</p>
+  } @if (store.manages$()) {
+  <section
+    class="course-collaborators__invite"
+    aria-label="Mời người cùng soạn"
+  >
+    <h3 class="course-collaborators__heading">Mời thêm</h3>
+    <p class="course-collaborators__note">
+      Giảng viên và quản trị viên của đơn vị sở hữu khóa học, ở mọi Nhóm. Họ sửa
+      được ngay, không cần chấp nhận lời mời.
+    </p>
+    <ui-search
+      label="Tìm người để mời"
+      placeholder="Tên hoặc mã cán bộ…"
+      width="100%"
+      [value]="store.query$()"
+      (searched)="store.search($event)"
+    />
+    @if (store.searchError$(); as error) {
+    <ui-error-state [message]="error.message" (retry)="store.retrySearch()" />
+    } @else if (store.candidates$().length) {
+    <ul class="course-collaborators__list" aria-label="Người có thể mời">
+      @for (person of store.candidates$(); track person.userId) {
+      <li class="course-collaborators__person">
+        <div class="course-collaborators__who">
+          <span class="course-collaborators__name">{{ person.fullName }}</span>
+          <span class="course-collaborators__note"
+            >{{ person.userId }} · {{ person.teamName ?? 'Chưa thuộc Nhóm nào'
+            }}</span
+          >
+        </div>
+        <button
+          uiButton
+          type="button"
+          size="sm"
+          [attr.aria-label]="'Mời ' + person.fullName"
+          [disabled]="store.isBusy$()"
+          (click)="store.invite(person.userId, person.fullName)"
+        >
+          Mời
+        </button>
+      </li>
+      }
+    </ul>
+    } @else if (!store.isSearching$()) {
+    <p class="course-collaborators__note" role="status">
+      {{ store.query$() ? 'Không tìm thấy ai phù hợp.' : 'Không còn ai để mời.'
+      }}
+    </p>
+    }
+  </section>
+  }
+</div>

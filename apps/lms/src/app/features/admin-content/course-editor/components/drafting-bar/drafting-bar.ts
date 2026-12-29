@@ -5,10 +5,9 @@ import { CourseDraftingStore } from '../../../../../core/course-drafting/course-
 import { DraftingFillStore } from '../../data-access/drafting-fill.store';
 
 /**
- * The bar at the top of a step the assistant drafts: "Trợ lý đang soạn…" with "Dừng" while the
- * server works on the step or its fields are being written, then "Đã chốt", which confirms the
- * step with the page's values, and "Đề xuất lại", which asks before the step's fields are
- * replaced. A step the assistant could not propose shows why, with "Thử lại" and "Tự điền".
+ * The bar at the top of a step a Trợ lý ngoài drafts: "Đang chờ Trợ lý ngoài đề xuất", then "Đang
+ * điền đề xuất…" while its fields are written, both with "Dừng"; then "Đã chốt", which confirms the
+ * step with the page's values, and "Đề xuất lại", which asks before the step's fields are replaced.
  * "Đã chốt" stays disabled, saying why, while the step is invalid.
  */
 @Component({

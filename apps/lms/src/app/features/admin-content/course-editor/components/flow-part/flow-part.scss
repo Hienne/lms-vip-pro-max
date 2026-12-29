@@ -1,0 +1,40 @@
+@use 'ui';
+
+:host {
+  @include ui.stack(3);
+}
+
+.flow-part__bar {
+  @include ui.row(2);
+  flex-wrap: wrap;
+}
+
+.flow-part__state {
+  @include ui.text(sm);
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.flow-part__view {
+  @include ui.stack(4);
+  padding: ui.space(4);
+}
+
+.flow-part__facts {
+  @include ui.text(sm);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: ui.space(2) ui.space(4);
+  margin: 0;
+
+  dt {
+    color: ui.color(text-muted);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}

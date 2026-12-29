@@ -17,7 +17,7 @@ import { toQuestionValue, type DraftRulesValue } from './drafting-rules';
 /** The pause between two fields the assistant writes, so the author watches the step fill. */
 export const DRAFTING_FIELD_DELAY_MS = 120;
 
-/** A field of the form the assistant writes, the key its "AI đề xuất" marker goes by. */
+/** A field of the form the assistant writes, the key its "Đề xuất từ Trợ lý ngoài" marker goes by. */
 export type FillField = keyof CourseDraftValue;
 
 /**
@@ -31,7 +31,7 @@ export interface LessonNoteView {
 
 /**
  * One write into the form: a whole field (`value`), or one more item of a list. The page applies
- * it to its own form model; the store keeps only what was written, for the "AI đề xuất" marker.
+ * it to its own form model; the store keeps only what was written, for the page's marker.
  */
 export interface FillPatch<K extends FillField = FillField> {
   readonly field: K;
@@ -72,7 +72,7 @@ export const fieldPatch = <K extends FillField>(
 });
 const set = fieldPatch;
 
-/** What a patch wrote into its field, as the "AI đề xuất" marker compares it. */
+/** What a patch wrote into its field, as the page's marker compares it. */
 export const writtenOf = (patch: FillPatch): string =>
   JSON.stringify(patch.value);
 

@@ -30,7 +30,11 @@
             {{ store.programsLoading$() ? 'Đang tải chương trình…' : 'Chọn
             chương trình' }}
           </option>
-          @for (program of programs(); track program.id) {
+          @if (outsideProgram(); as name) {
+          <option [value]="draft().programId().value()" selected>
+            {{ name }}
+          </option>
+          } @for (program of programs(); track program.id) {
           <option
             [value]="program.id"
             [selected]="draft().programId().value() === '' + program.id"
@@ -50,7 +54,8 @@
         >
           Tải lại chương trình
         </button>
-        } @else if (!store.programsLoading$() && !programs().length) {
+        } @else if (!store.programsLoading$() && !programs().length &&
+        !outsideProgram()) {
         <span class="course-info__note"
           >Đơn vị chưa có chương trình đào tạo để chọn.</span
         >

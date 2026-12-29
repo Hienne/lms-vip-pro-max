@@ -52,6 +52,8 @@ export * from './lib/course/roleplay.schema';
 export * from './lib/course/roleplay-results.schema';
 export * from './lib/course/course-publish.schema';
 export * from './lib/course/course.endpoints';
+export * from './lib/course/editing.schema';
+export * from './lib/course/editing.endpoints';
 export * from './lib/assignment/assignment.schema';
 export * from './lib/assignment/assignment.endpoints';
 export * from './lib/learner/learner.schema';

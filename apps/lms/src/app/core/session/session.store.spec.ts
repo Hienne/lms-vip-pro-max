@@ -5,6 +5,7 @@ import { bearerInterceptor } from '../http/bearer.interceptor';
 import { provideAppConfig } from '../config/app-config';
 import { testAppConfig } from '../config/app-config.testing';
 import { provideEnvelopeHttpClient } from '../http/http.testing';
+import { KeptTexts } from './kept-texts';
 import { SessionStore } from './session.store';
 import { storeToken, ME_URL } from './session.testing';
 import { TokenStore } from './token-store';
@@ -248,6 +249,16 @@ describe('SessionStore', () => {
     'signs out with the bearer header and becomes anonymous when logout %s',
     async (_outcome, body, init) => {
       await restoreWithToken();
+      TestBed.inject(KeptTexts).keep(store.user$()?.userId ?? '', {
+        id: 'a',
+        courseId: 1,
+        block: 1,
+        lessonTitle: 'Bài 1',
+        documentId: 'd',
+        change: '',
+        html: '',
+        keptAt: 0,
+      });
       store.signOut();
       await settle();
       expect(store.isSigningOut$()).toBe(true);

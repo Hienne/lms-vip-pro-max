@@ -1,10 +1,7 @@
-import {
-  assetEndpoints,
-  courseEndpoints,
-  type SaveDraftCommand,
-} from '@lms/contracts';
+import { assetEndpoints } from '@lms/contracts';
 import { envelopeError } from '@lms/mocks';
 import { setUpAdminScreen } from '../../../../../core/dev/mock-api/admin-screen.testing';
+import { savedDraft } from '../../saved-draft.testing';
 
 describe('AssetLibrary in the lesson form', () => {
   const screen = setUpAdminScreen();
@@ -56,8 +53,7 @@ describe('AssetLibrary in the lesson form', () => {
     expect(screen.text(lesson)).toContain('quy-trinh-doi-soat.pdf');
     await screen.click(screen.button('Lưu', lesson));
     await screen.click(screen.button('Lưu nháp'));
-    const saved = screen.lastCall(courseEndpoints.saveDraft)
-      ?.body as SaveDraftCommand;
+    const saved = savedDraft(screen);
     expect(saved.chapters[0].lessons[0].blocks[1]).toMatchObject({
       blockType: 'pdf',
       assets: [{ assetId: 9001, usage: 'primary' }],

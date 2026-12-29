@@ -50,10 +50,18 @@ import {
   UploadItem,
 } from '@lms/ui';
 import { AssetLibrary } from '../asset-library/asset-library';
+import { FlowPart } from '../flow-part/flow-part';
 import { FlowEditor } from '../flow-editor/flow-editor';
 import { RoleplayEditor } from '../roleplay-editor/roleplay-editor';
 import { roleplayRefs } from '../../roleplay-problems';
+import { LOCAL_STORAGE } from '../../../../../core/storage/local-storage';
+import { LessonRichText } from '../lesson-rich-text/lesson-rich-text';
 import { LessonTextEditor } from './lesson-text-editor';
+import { EditingChannelStore } from '../../data-access/editing-channel.store';
+import {
+  LiveTextStore,
+  type TextSlot,
+} from '../../data-access/live-text/live-text.store';
 import { AssetLibraryStore } from '../asset-library/data-access/asset-library.store';
 import {
   BLOCK_TYPES,
@@ -87,6 +95,8 @@ import {
 } from '../course-rules/data-access/course-exam.model';
 
 const NEW_QUIZ = 'new';
+const BY_VERSION: TextSlot = { mode: 'off' };
+const OPENING: TextSlot = { mode: 'opening' };
 
 export interface LessonSubmission {
   readonly lesson: LessonValue;
@@ -161,6 +171,7 @@ const quizLabel = (quiz: QuizSummary): string =>
   imports: [
     Alert,
     FlowEditor,
+    FlowPart,
     RoleplayEditor,
     AssetLibrary,
     Button,
@@ -173,6 +184,7 @@ const quizLabel = (quiz: QuizSummary): string =>
     Icon,
     IconButton,
     Input,
+    LessonRichText,
     LessonTextEditor,
     Select,
     SearchSelect,
@@ -192,8 +204,25 @@ export class LessonForm {
   protected readonly store = inject(CourseEditorStore);
   protected readonly scormUpload = inject(LessonScormUploadStore);
   protected readonly library = inject(AssetLibraryStore);
+  protected readonly live = inject(LiveTextStore);
+  private readonly channel = inject(EditingChannelStore);
+  /** The others who have this lesson open. */
+  protected readonly others = computed(
+    () => this.channel.byLesson$().get(this.lesson().id ?? 0) ?? [],
+  );
+  /** A block that is not stored yet has no text to share: it is saved with the lesson. */
+  protected readonly slotOf = (id: number | undefined): TextSlot =>
+    id === undefined || !this.store.isDraft$()
+      ? BY_VERSION
+      : (this.live.slots$().get(id) ?? OPENING);
   private readonly dialog = inject(Dialog);
   private readonly document = inject(DOCUMENT);
+  /**
+   * The editor before ProseMirror, kept until the owner has compared the two. Set this key in the
+   * browser's local storage to see it: `lms.formerLessonEditor` = `1`.
+   */
+  protected readonly formerEditor =
+    inject(LOCAL_STORAGE)?.getItem('lms.formerLessonEditor') === '1';
   private readonly inlineUploads = signal<ReadonlySet<string>>(new Set());
   readonly inlineUploading$ = computed(
     () => this.inlineUploads().size > 0 || this.scormUpload.pending$(),
@@ -207,6 +236,10 @@ export class LessonForm {
   protected readonly isBusy = isBusy;
   protected readonly blockTypes = BLOCK_TYPES;
   protected readonly roleplayRefs = roleplayRefs;
+  /** The course whose learners' results may be read here: a Người cùng soạn has no access to them. */
+  protected readonly resultsOf = computed(() =>
+    this.store.manages$() ? this.store.courseId$() : undefined,
+  );
   /** Two sample lines for an empty "Quy trình từng bước" block, so the format reads at a glance. */
   protected readonly processExample =
     'Kiểm tra hồ sơ | Đối chiếu giấy tờ tùy thân với thông tin trên hệ thống\nDuyệt giao dịch | Kiểm soát viên phê duyệt trên màn hình chờ duyệt';
@@ -222,6 +255,12 @@ export class LessonForm {
   protected readonly holdsFile = (type: BlockType) => !!FILE_USAGE[type];
 
   private readonly model = linkedSignal(() => toFormValue(this.lesson()));
+  /** The author changed something here that "Lưu" has not taken yet. */
+  readonly unsaved$ = computed(
+    () =>
+      JSON.stringify(this.model()) !==
+      JSON.stringify(toFormValue(this.lesson())),
+  );
   private readonly examForm = viewChild(CourseExamForm);
   protected readonly isNewQuiz = computed(
     () =>
@@ -602,25 +641,14 @@ export class LessonForm {
     }));
   }
 
-  private async apply(): Promise<void> {
-    if (
-      this.missingFiles().length ||
-      this.scormUpload.pending$() ||
-      this.store.lessonExamSaving$()
-    )
-      return;
-    const create = this.isNewQuiz();
-    if (create && this.store.pendingUploads$()) return;
-    const newExam = create
-      ? await this.examForm()?.validateAndRead()
-      : undefined;
-    if (create && !newExam) return;
+  /** The lesson as it stands in this form. */
+  current(): LessonValue {
     const value = this.model();
     const files = this.files();
-    const lesson: LessonValue = {
+    return {
       ...value,
       quizId:
-        value.lessonType === 'quiz' && value.quizId && !create
+        value.lessonType === 'quiz' && value.quizId && value.quizId !== NEW_QUIZ
           ? Number(value.quizId)
           : null,
       scormPackageId:
@@ -648,7 +676,22 @@ export class LessonForm {
         }),
       ),
     };
-    this.submitted.emit({ lesson, newExam });
+  }
+
+  private async apply(): Promise<void> {
+    if (
+      this.missingFiles().length ||
+      this.scormUpload.pending$() ||
+      this.store.lessonExamSaving$()
+    )
+      return;
+    const create = this.isNewQuiz();
+    if (create && this.store.pendingUploads$()) return;
+    const newExam = create
+      ? await this.examForm()?.validateAndRead()
+      : undefined;
+    if (create && !newExam) return;
+    this.submitted.emit({ lesson: this.current(), newExam });
   }
 }
 

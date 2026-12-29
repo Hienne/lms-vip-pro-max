@@ -1,20 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { AI_COURSE_COMPOSE_ENABLED } from '../../../core/course-jobs/course-job-access';
 import { Router } from '@angular/router';
 import {
   scormEndpoints,
   assessmentV1Endpoints,
   assetEndpoints,
   courseEndpoints,
-  courseJobEndpoints,
   draftingSessionEndpoints,
   knowledgeEndpoints,
   programAssessmentEndpoints,
   trainingCatalogEndpoints,
   MEDIA_PROCESSING_UNAVAILABLE_CODE,
   type AnyEndpoint,
+  type CourseDetail,
   type CreateCourseCommand,
-  type SaveDraftCommand,
 } from '@lms/contracts';
 import {
   ARCHITECTURE_VIDEO,
@@ -34,14 +32,18 @@ import {
 import { setUpAdminScreen } from '../../../core/dev/mock-api/admin-screen.testing';
 import { MockBackend } from '../../../core/dev/mock-api/mock-api.interceptor';
 import { DEFAULT_COURSE_COVER } from '../../../shared/course/course-card';
-import {
-  AgentChatStore,
-  DRAFTING_SOURCE_QUESTION,
-} from '../../../core/assistant/agent-chat.store';
-import { ChatWidget } from '../../../layout/chat-widget/chat-widget';
 import { Toaster } from '@lms/ui';
 import { KeptDrafts } from '../../../core/session/kept-drafts';
 import { CourseEditor, KEPT_DRAFT_TITLE, RESTORE_LABEL } from './course-editor';
+import { CourseEditorStore } from './data-access/course-editor.store';
+import { toDraftValue, type CourseDraftValue } from './course-draft';
+import {
+  lessonsOf,
+  toSaveLessonCommand,
+  toSaveStructureCommand,
+} from './draft-parts';
+import { pasteLessonHtml } from './components/lesson-rich-text/paste-lesson.testing';
+import { savedDraft, storedCourse, wholeDraft } from './saved-draft.testing';
 import { POLL_MS, SERVER_RETRY_MS } from './data-access/chunked-upload';
 import { digestOf, FakeHasher } from './data-access/fake-hasher.testing';
 import { KeptUploads } from './data-access/kept-uploads.storage';
@@ -72,8 +74,7 @@ describe('CourseEditor', () => {
     const editor = drawer.querySelector<HTMLElement>(
       '[contenteditable="true"]',
     )!;
-    editor.textContent = 'Nội dung bài đầu tiên.';
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    pasteLessonHtml(editor, 'Nội dung bài đầu tiên.');
     await screen.click(screen.button('Lưu', drawer));
   }
   /** The edit button of the outline row whose lesson is called `title`. */
@@ -368,7 +369,7 @@ describe('CourseEditor', () => {
     expect(TestBed.inject(Router).url).toBe('/admin/courses/6/edit');
   });
 
-  it('saves the whole draft with the revision version, then reads it again', async () => {
+  it('saves changed course information without any lesson content', async () => {
     await screen.open('/admin/courses/6/edit');
     const title = screen.field('Tên khóa học') as HTMLInputElement;
     expect(title.value).toBe('An toàn thông tin cho cán bộ CNTT');
@@ -377,22 +378,23 @@ describe('CourseEditor', () => {
     expect(screen.text()).toContain('Có thay đổi chưa lưu');
     await screen.click(screen.button('Lưu nháp'));
 
-    const call = screen.lastCall(courseEndpoints.saveDraft);
+    const call = screen.lastCall(courseEndpoints.saveStructure);
     expect(call?.params).toEqual({ courseId: '6', revisionId: '600' });
     expect(call?.body).toMatchObject({
-      expectedVersion: 0,
+      expectedStructureVersion: 0,
       title: 'An toàn thông tin 2026',
       programId: 4,
       defaultRequirement: 'optional',
       chapters: [
         {
           title: 'Nguyên tắc cơ bản',
-          lessons: [
-            expect.objectContaining({ title: 'Nguyên tắc quyền tối thiểu' }),
-          ],
+          lessons: [{ lessonId: expect.any(Number) }],
         },
       ],
+      deletedLessons: [],
     });
+    expect(screen.callsTo(courseEndpoints.saveLesson)).toBe(0);
+    expect(savedDraft(screen).title).toBe('An toàn thông tin 2026');
     expect(screen.text()).toContain('Đã lưu nháp lúc');
     expect(screen.text()).not.toContain('Có thay đổi chưa lưu');
     expect((screen.field('Tên khóa học') as HTMLInputElement).value).toBe(
@@ -441,13 +443,352 @@ describe('CourseEditor', () => {
     expect(page.hasUnsavedChanges()).toBe(true);
   });
 
+  describe('when several people edit the course', () => {
+    const courseUrl = '/admin/courses/6/edit';
+    const title = () => screen.field('Tên khóa học') as HTMLInputElement;
+    const latest = () => storedCourse(screen, 6);
+    const lessonTitles = () =>
+      latest().chapters.flatMap((c) => c.lessons.map((l) => l.lesson.title));
+    const shownTitles = () =>
+      Array.from(
+        screen.el.querySelectorAll('.course-outline__lesson-title'),
+      ).map((row) => row.textContent?.trim());
+    const hasUnsaved = () => screen.page<CourseEditor>().hasUnsavedChanges();
+
+    /** Another author's call, through the same backend. */
+    function they(
+      endpoint: AnyEndpoint,
+      body: unknown,
+      params: Record<string, string> = {},
+    ) {
+      const reply = MockBackend.prototype.handle.call(
+        TestBed.inject(MockBackend),
+        endpoint,
+        {
+          params: {
+            courseId: '6',
+            revisionId: String(latest().revision.id),
+            ...params,
+          },
+          query: {},
+          token: screen.lastCall(courseEndpoints.getCourse)?.token ?? null,
+          body,
+        },
+      );
+      expect(reply?.body.status).toBe('SUCCESS');
+    }
+    /** They rename the lesson at `index`, counted over the whole course. */
+    function theyWrite(index: number, name: string) {
+      const lesson = lessonsOf(toDraftValue(latest()))[index];
+      they(
+        courseEndpoints.saveLesson,
+        toSaveLessonCommand({ ...lesson, title: name }),
+        { lessonId: String(lesson.id) },
+      );
+    }
+    function theyArrange(
+      change: (value: CourseDraftValue) => CourseDraftValue,
+    ) {
+      const detail = latest();
+      they(
+        courseEndpoints.saveStructure,
+        toSaveStructureCommand(change(toDraftValue(detail)), detail),
+      );
+    }
+    const reversed = (value: CourseDraftValue): CourseDraftValue => ({
+      ...value,
+      chapters: value.chapters.map((chapter) => ({
+        ...chapter,
+        lessons: [...chapter.lessons].reverse(),
+      })),
+    });
+
+    beforeEach(async () => {
+      sessionStorage.clear();
+      await screen.open(courseUrl);
+      await step('Nội dung khóa học');
+      await addTextLesson();
+    });
+
+    async function openFirst() {
+      await screen.click(editLessonButton(lessonTitles()[0]));
+      return screen.drawer()!;
+    }
+    const rename = (drawer: HTMLElement, name: string) =>
+      screen.type(
+        screen.field('Tên bài học', drawer) as HTMLInputElement,
+        name,
+      );
+    const saveLesson = () =>
+      screen.click(screen.button('Lưu', screen.drawer()!));
+    /** The author saves the first lesson that a colleague has saved meanwhile. */
+    async function collide() {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      theyWrite(0, 'Bài của đồng nghiệp');
+      await saveLesson();
+    }
+
+    it('saves a lesson beside a colleague’s other lesson, and shows both', async () => {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      theyWrite(1, 'Bài của đồng nghiệp');
+      await saveLesson();
+
+      expect(lessonTitles()).toEqual([
+        'Bài tôi đang viết',
+        'Bài của đồng nghiệp',
+      ]);
+      expect(shownTitles()).toEqual(lessonTitles());
+      expect(screen.text()).not.toContain('trước bạn');
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('saves a lesson while a colleague arranges the chapters, and shows the new order', async () => {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      theyArrange(reversed);
+      await saveLesson();
+
+      expect(lessonTitles().at(-1)).toBe('Bài tôi đang viết');
+      expect(shownTitles()).toEqual(lessonTitles());
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('keeps other unsaved work when a lesson is saved', async () => {
+      await step('Thông tin cơ bản');
+      await screen.type(title(), 'Tên chưa lưu');
+      await step('Nội dung khóa học');
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      await saveLesson();
+
+      expect(lessonTitles()[0]).toBe('Bài tôi đang viết');
+      expect(latest().revision.title).not.toBe('Tên chưa lưu');
+      expect(hasUnsaved()).toBe(true);
+      await step('Thông tin cơ bản');
+      expect(title().value).toBe('Tên chưa lưu');
+    });
+
+    it('saves the same lesson twice in a row without refusing itself', async () => {
+      await rename(await openFirst(), 'Lần một');
+      await saveLesson();
+      await rename(await openFirst(), 'Lần hai');
+      await saveLesson();
+
+      expect(lessonTitles()[0]).toBe('Lần hai');
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('keeps a lesson a colleague saved first on screen, and says who and which', async () => {
+      await collide();
+
+      expect(screen.text()).toContain(
+        `${latest().chapters[0].lessons[0].lesson.lastEditedBy} đã lưu bài “Bài tôi đang viết” trước bạn`,
+      );
+      expect(lessonTitles()[0]).toBe('Bài của đồng nghiệp');
+      expect(editLessonButton('Bài tôi đang viết')).toBeTruthy();
+      expect(hasUnsaved()).toBe(true);
+    });
+
+    it('adds that lesson as a new one beside the colleague’s', async () => {
+      await collide();
+      await screen.click(screen.button('Giữ bản của tôi thành bài mới'));
+
+      expect(lessonTitles()).toEqual([
+        'Bài của đồng nghiệp',
+        'Bài tôi đang viết',
+        'Bài đầu tiên',
+      ]);
+      expect(screen.text()).not.toContain('trước bạn');
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('shows the colleague’s lesson with the author’s set aside, to give up later', async () => {
+      await collide();
+      await screen.click(screen.button('Xem bản mới'));
+
+      expect(editLessonButton('Bài tôi đang viết')).toBeUndefined();
+      expect(editLessonButton('Bài của đồng nghiệp')).toBeTruthy();
+      expect(screen.text()).toContain('Bản của bạn vẫn được giữ');
+      expect(hasUnsaved()).toBe(true);
+
+      await screen.click(screen.button('Bỏ bản của tôi'));
+      await screen.click(
+        screen.button('Bỏ bản của tôi', screen.alertDialog()!),
+      );
+      expect(screen.text()).not.toContain('Bản của bạn vẫn được giữ');
+      expect(hasUnsaved()).toBe(false);
+      expect(lessonTitles()[0]).toBe('Bài của đồng nghiệp');
+    });
+
+    it('shows the new order when a colleague arranged the course first, and the change can be made again', async () => {
+      await step('Thông tin cơ bản');
+      await screen.type(title(), 'Tên của tôi');
+      theyArrange((value) => ({
+        ...reversed(value),
+        title: 'Tên của đồng nghiệp',
+      }));
+      await screen.click(screen.button('Lưu nháp'));
+
+      expect(screen.text()).toContain(
+        'đã đổi chương, bài hoặc thông tin khóa học trước bạn',
+      );
+      expect(screen.text()).toContain('bạn cần nhập lại: tên khóa học.');
+      expect(screen.text()).not.toContain('Dữ liệu đã thay đổi hoặc xung đột');
+      expect(title().value).toBe('Tên của đồng nghiệp');
+
+      await screen.click(screen.button('Đã hiểu'));
+      await screen.type(title(), 'Tên của tôi');
+      await screen.click(screen.button('Lưu nháp'));
+      expect(latest().revision.title).toBe('Tên của tôi');
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('offers a lesson back that a colleague deleted while it was written', async () => {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      theyArrange((value) => ({
+        ...value,
+        chapters: value.chapters.map((chapter) => ({
+          ...chapter,
+          lessons: chapter.lessons.filter((l) => l.title === 'Bài đầu tiên'),
+        })),
+      }));
+      await saveLesson();
+      expect(screen.text()).toContain(
+        'Bài bạn đã sửa hoặc thêm: Bài tôi đang viết.',
+      );
+      expect(lessonTitles()).toEqual(['Bài đầu tiên']);
+
+      await screen.click(screen.button('Giữ bản của tôi thành bài mới'));
+      expect(lessonTitles()).toContain('Bài tôi đang viết');
+      expect(hasUnsaved()).toBe(false);
+    });
+
+    it('refuses the whole draft of a page opened before, once a lesson changed', () => {
+      const before = latest();
+      theyWrite(0, 'Bài của đồng nghiệp');
+      const reply = TestBed.inject(MockBackend).handle(
+        courseEndpoints.saveDraft,
+        {
+          params: { courseId: '6', revisionId: String(before.revision.id) },
+          query: {},
+          token: screen.lastCall(courseEndpoints.getCourse)?.token ?? null,
+          body: wholeDraft(toDraftValue(before), before.revision.rowVersion),
+        },
+      );
+      expect(reply?.body.messageCode).toBe('LEARNING-CONFLICT');
+    });
+
+    it('offers a new draft, with the work kept, when the draft was published', async () => {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      const detail = latest();
+      they(courseEndpoints.publish, {
+        expectedVersion: detail.revision.rowVersion,
+      });
+      await saveLesson();
+
+      expect(screen.text()).toContain('đã xuất bản bản nháp này');
+      await screen.click(screen.button('Mở bản nháp mới'));
+      await screen.click(screen.button('Giữ bản của tôi thành bài mới'));
+
+      expect(latest().revision.id).not.toBe(detail.revision.id);
+      expect(lessonTitles()).toContain('Bài tôi đang viết');
+    });
+
+    /** The session ends with an unsaved course title; `meanwhile` is what others do until sign-in. */
+    async function comeBackAfter(meanwhile: () => void) {
+      await step('Thông tin cơ bản');
+      await screen.type(title(), 'Tên của tôi');
+      TestBed.inject(KeptDrafts).keepAll();
+      fakeSession().user.set(null);
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/login');
+      await screen.settle();
+      meanwhile();
+      fakeSession().user.set(seedProfile('000002'));
+      await router.navigateByUrl(courseUrl);
+      await screen.settle();
+    }
+    const offered = () =>
+      TestBed.inject(Toaster)
+        .toasts()
+        .find((toast) => toast.title === KEPT_DRAFT_TITLE);
+
+    it('puts work kept over a sign-in back beside a colleague’s other lesson', async () => {
+      await comeBackAfter(() => theyWrite(0, 'Bài của đồng nghiệp'));
+      TestBed.inject(Toaster).act(offered()?.id ?? 0);
+      await screen.settle();
+
+      expect(title().value).toBe('Tên của tôi');
+      await screen.click(screen.button('Lưu nháp'));
+      expect(latest().revision.title).toBe('Tên của tôi');
+      expect(lessonTitles()[0]).toBe('Bài của đồng nghiệp');
+    });
+
+    it('does not put it on top of the same part changed by a colleague', async () => {
+      await comeBackAfter(() =>
+        theyArrange((value) => ({ ...value, title: 'Tên của đồng nghiệp' })),
+      );
+
+      expect(offered()).toBeUndefined();
+      expect(screen.text()).toContain('Bản của bạn vẫn được giữ');
+      expect(title().value).toBe('Tên của đồng nghiệp');
+    });
+
+    it('shows a refusal for another reason as it came', async () => {
+      await rename(await openFirst(), 'Bài tôi đang viết');
+      screen.calls.mockImplementationOnce(() =>
+        backendRefusal('learningConflict'),
+      );
+      await saveLesson();
+
+      expect(screen.text()).toContain('Dữ liệu đã thay đổi hoặc xung đột');
+      expect(screen.text()).not.toContain('trước bạn');
+      expect(editLessonButton('Bài tôi đang viết')).toBeTruthy();
+    });
+
+    it('asks to save unsaved work before publishing, and publishes what is stored', async () => {
+      await step('Thông tin cơ bản');
+      await screen.type(title(), 'Tên của tôi');
+      await step('Đối tượng & xuất bản');
+      expect(screen.text()).toContain('Trang còn thay đổi chưa lưu.');
+      await screen.click(screen.button('Xuất bản khóa học'));
+      expect(screen.callsTo(courseEndpoints.publish)).toBe(0);
+
+      await screen.click(
+        screen.button('Lưu và tiếp tục', screen.alertDialog()!),
+      );
+      expect(latest().revision.title).toBe('Tên của tôi');
+      await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
+      expect(latest().revision.state).toBe('published');
+    });
+
+    it('checks what the server holds on the last step', async () => {
+      theyWrite(0, 'Bài của đồng nghiệp');
+      await step('Đối tượng & xuất bản');
+      await step('Nội dung khóa học');
+
+      expect(shownTitles()[0]).toBe('Bài của đồng nghiệp');
+    });
+
+    it('does not publish what a colleague saved unseen, and shows it first', async () => {
+      await step('Đối tượng & xuất bản');
+      theyWrite(0, 'Bài của đồng nghiệp');
+      await screen.click(screen.button('Xuất bản khóa học'));
+      await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
+
+      expect(latest().revision.state).toBe('draft');
+      expect(screen.text()).toContain('vừa lưu bản nháp này');
+      await screen.click(screen.button('Xuất bản khóa học'));
+      await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
+      expect(latest().revision.state).toBe('published');
+    });
+  });
+
   it('does not save without a title, and says which step to fix', async () => {
     await screen.open('/admin/courses/6/edit');
     await screen.type(screen.field('Tên khóa học') as HTMLInputElement, '');
     await step('Nội dung khóa học');
     await screen.click(screen.button('Lưu nháp'));
 
-    expect(screen.callsTo(courseEndpoints.saveDraft)).toBe(0);
+    expect(screen.callsTo(courseEndpoints.saveStructure)).toBe(0);
     expect(screen.text()).toContain(
       'Còn thông tin chưa hợp lệ ở: Thông tin cơ bản',
     );
@@ -463,8 +804,7 @@ describe('CourseEditor', () => {
     await screen.click(screen.button('Lưu', screen.drawer()!));
     await screen.click(screen.button('Lưu nháp'));
 
-    const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-      ?.body as SaveDraftCommand;
+    const { chapters } = savedDraft(screen);
     const video = chapters
       .flatMap((c) => c.lessons)
       .flatMap((l) => l.blocks)
@@ -480,8 +820,7 @@ describe('CourseEditor', () => {
         .drawer()
         ?.querySelector<HTMLInputElement>('input[role="switch"]') ?? null;
     const sentVideo = () => {
-      const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const { chapters } = savedDraft(screen);
       return chapters
         .flatMap((c) => c.lessons)
         .flatMap((l) => l.blocks)
@@ -563,8 +902,7 @@ describe('CourseEditor', () => {
       const editor = block.querySelector<HTMLElement>(
         '[contenteditable="true"]',
       )!;
-      editor.innerHTML = `<p>Nội dung ${title}</p>`;
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      pasteLessonHtml(editor, `<p>Nội dung ${title}</p>`);
       await screen.settle();
     }
     await screen.click(screen.button('Xóa khối Văn bản B', drawer));
@@ -589,8 +927,7 @@ describe('CourseEditor', () => {
     ).toBe('Nội dung Văn bản A');
     await screen.click(screen.button('Lưu', drawer));
     await screen.click(screen.button('Lưu nháp'));
-    const saved = screen.lastCall(courseEndpoints.saveDraft)
-      ?.body as SaveDraftCommand;
+    const saved = savedDraft(screen);
     const added = saved.chapters[0].lessons.at(-1)!;
     expect(added.blocks).toHaveLength(1);
     expect(added.blocks[0]).toMatchObject({
@@ -657,16 +994,17 @@ describe('CourseEditor', () => {
     const editor = drawer.querySelector<HTMLElement>(
       '[contenteditable="true"]',
     )!;
-    editor.innerHTML = '<h2>Vai trò</h2><p><strong>Phân quyền</strong></p>';
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    pasteLessonHtml(
+      editor,
+      '<h2>Vai trò</h2><p><strong>Phân quyền</strong></p>',
+    );
     await screen.click(screen.button('Lưu', drawer));
 
     expect(screen.drawer()).toBeNull();
     expect(screen.text()).toContain('Phân quyền theo vai trò');
     await screen.click(screen.button('Lưu nháp'));
 
-    const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-      ?.body as SaveDraftCommand;
+    const { chapters } = savedDraft(screen);
     expect(chapters[1]).toEqual({
       title: 'Chương 2',
       lessons: [
@@ -807,8 +1145,7 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Lưu', drawer));
       await screen.click(screen.button('Lưu nháp'));
 
-      const saved = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const saved = savedDraft(screen);
       expect(saved.chapters[0].lessons[0].blocks[1]).toMatchObject({
         blockType: 'pdf',
         completionMode: 'pdf_end',
@@ -846,8 +1183,7 @@ describe('CourseEditor', () => {
       expect(screen.text(block)).toContain('dinh-kem-hai.pdf');
       await screen.click(screen.button('Lưu', drawer));
       await screen.click(screen.button('Lưu nháp'));
-      const saved = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const saved = savedDraft(screen);
       expect(saved.chapters[0].lessons[0].blocks[1].assets).toHaveLength(2);
     });
 
@@ -916,10 +1252,7 @@ describe('CourseEditor', () => {
 
         await screen.click(screen.button('Lưu nháp'));
         const assetId = Number(read?.params['assetId']);
-        expect(
-          (screen.lastCall(courseEndpoints.saveDraft)?.body as SaveDraftCommand)
-            .coverAssetId,
-        ).toBe(assetId);
+        expect(savedDraft(screen).coverAssetId).toBe(assetId);
         expect(screen.text()).not.toContain('Có thay đổi chưa lưu');
 
         expect(screen.button('Thay ảnh')).toBeTruthy();
@@ -929,9 +1262,7 @@ describe('CourseEditor', () => {
         expect(cardImage()?.getAttribute('src')).toBe(DEFAULT_COURSE_COVER);
         expect(revoked).toContain('blob:cover-1');
         await screen.click(screen.button('Lưu nháp'));
-        expect(
-          screen.lastCall(courseEndpoints.saveDraft)?.body,
-        ).not.toHaveProperty('coverAssetId');
+        expect(savedDraft(screen)).not.toHaveProperty('coverAssetId');
       });
 
       it('refuses a file that is not an image before uploading', async () => {
@@ -1191,8 +1522,7 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Lưu', drawer));
       await screen.click(screen.button('Lưu nháp'));
 
-      const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const { chapters } = savedDraft(screen);
       expect(chapters[0].lessons.at(-1)).toEqual({
         title: 'Thi cuối khóa',
         lessonType: 'quiz',
@@ -1216,8 +1546,7 @@ describe('CourseEditor', () => {
       expect(screen.text()).toContain('Chưa chọn bài kiểm tra');
       await screen.click(screen.button('Lưu nháp'));
 
-      const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const { chapters } = savedDraft(screen);
       expect(chapters[0].lessons.at(-1)).not.toHaveProperty('quizId');
     });
 
@@ -1248,13 +1577,12 @@ describe('CourseEditor', () => {
         screen.field('Bài kiểm tra', drawer) as HTMLSelectElement,
         '2',
       );
-      await screen.click(screen.button('Lưu', drawer));
       screen.calls.mockImplementation((endpoint, request) =>
-        endpoint === courseEndpoints.saveDraft
+        endpoint === courseEndpoints.saveLesson
           ? backendRefusal('quizInvalid')
           : original(endpoint, request),
       );
-      await screen.click(screen.button('Lưu nháp'));
+      await screen.click(screen.button('Lưu', drawer));
 
       expect(screen.text()).toContain(
         'Bài kiểm tra chưa hợp lệ: Bài kiểm tra không tồn tại, đã bị xóa hoặc không thuộc khóa học này.',
@@ -1289,17 +1617,14 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Xuất bản khóa học'));
       await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 1,
+        expectedVersion: 0,
       });
 
       screen.calls.mockImplementation(original);
       await screen.click(screen.button('Xuất bản khóa học'));
       await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
-      expect(screen.lastCall(courseEndpoints.saveDraft)?.body).toMatchObject({
-        expectedVersion: 1,
-      });
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 2,
+        expectedVersion: 0,
       });
       await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'));
     });
@@ -1358,7 +1683,7 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Xuất bản', dialog));
 
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 1,
+        expectedVersion: 0,
         reviewConfirmed: true,
       });
     });
@@ -1378,7 +1703,7 @@ describe('CourseEditor', () => {
     });
   });
 
-  it('saves then publishes after confirming, and goes back to the list', async () => {
+  it('publishes the stored draft after confirming, and goes back to the list', async () => {
     await screen.open('/admin/courses/6/edit');
     await step('Đối tượng & xuất bản');
     expect(screen.text()).toContain('Sẵn sàng xuất bản.');
@@ -1387,7 +1712,7 @@ describe('CourseEditor', () => {
     await screen.click(screen.button('Xuất bản', screen.alertDialog()!));
 
     expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-      expectedVersion: 1,
+      expectedVersion: 0,
     });
     await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'));
     expect(screen.text(document.body)).toContain('Đã xuất bản khóa học');
@@ -1524,7 +1849,7 @@ describe('CourseEditor', () => {
         expect(screen.text()).not.toContain('(chưa chọn)');
         await screen.click(screen.button('Lưu nháp'));
 
-        expect(screen.lastCall(courseEndpoints.saveDraft)?.body).toMatchObject({
+        expect(savedDraft(screen)).toMatchObject({
           finalQuizId: 2,
         });
         await step('Bài kiểm tra & điều kiện');
@@ -1539,9 +1864,7 @@ describe('CourseEditor', () => {
         await screen.choose(exam(), '');
         await screen.click(screen.button('Lưu nháp'));
 
-        expect(
-          screen.lastCall(courseEndpoints.saveDraft)?.body,
-        ).not.toHaveProperty('finalQuizId');
+        expect(savedDraft(screen)).not.toHaveProperty('finalQuizId');
       });
 
       it('locks the program on step 1 while a final exam is attached', async () => {
@@ -1673,9 +1996,7 @@ describe('CourseEditor', () => {
 
         await step('Bài kiểm tra & điều kiện');
         await screen.click(screen.button('Lưu nháp'));
-        expect(
-          screen.lastCall(courseEndpoints.saveDraft)?.body,
-        ).not.toHaveProperty('finalQuizId');
+        expect(savedDraft(screen)).not.toHaveProperty('finalQuizId');
 
         await step('Bài kiểm tra & điều kiện');
         await screen.choose(exam(), '2');
@@ -1754,7 +2075,7 @@ describe('CourseEditor', () => {
           expect(screen.button('Lưu nháp')?.disabled).toBe(false);
         });
 
-        it('saves the course, fixed questions and advanced settings in one command', async () => {
+        it('saves the program first, then the exam with its questions and settings in one command', async () => {
           await openForm();
           await chooseFixedTwo();
           await screen.choose(
@@ -1768,15 +2089,18 @@ describe('CourseEditor', () => {
           const selected = questionBoxes().filter((q) => q.checked).length;
           expect(selected).toBe(2);
           await saveExam();
-          const command = screen.lastCall(assessmentV1Endpoints.saveCourseExam)
+          const command = screen.lastCall(assessmentV1Endpoints.saveDraftExam)
             ?.body as {
-            courseId: number;
-            draft: SaveDraftCommand;
             quiz: Record<string, unknown>;
             pool: { items: unknown[] };
           };
-          expect(command.courseId).toBe(6);
-          expect(command.draft.programId).toBe(2);
+          expect(savedDraft(screen).programId).toBe(2);
+          expect(command).toMatchObject({
+            lessonId: null,
+            quizId: null,
+            replacedQuizId: null,
+          });
+          expect(command.quiz['courseId']).toBe(6);
           expect(command.quiz).toMatchObject({
             selectionMode: 'FIXED',
             questionCount: 2,
@@ -1785,7 +2109,7 @@ describe('CourseEditor', () => {
             scoreMethod: 'LAST',
           });
           expect(command.pool.items).toHaveLength(2);
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(1);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(1);
           expect(exam().value).not.toBe('');
         });
 
@@ -1814,13 +2138,11 @@ describe('CourseEditor', () => {
           await screen.choose(exam(), 'create');
           await chooseFixedTwo();
           await saveExam();
-          const command = screen.lastCall(assessmentV1Endpoints.saveCourseExam)
+          const command = screen.lastCall(assessmentV1Endpoints.saveDraftExam)
             ?.body as {
-            courseId: number;
             quiz: { courseId?: number };
           };
-          expect(command.courseId).toBeGreaterThan(0);
-          expect(command.quiz.courseId).toBe(command.courseId);
+          expect(command.quiz.courseId).toBeGreaterThan(0);
           expect(screen.url()).toMatch(/\/admin\/courses\/\d+\/edit\?step=1/);
           expect(exam().value).not.toBe('');
         });
@@ -1833,13 +2155,13 @@ describe('CourseEditor', () => {
           await screen.click(button('Tạo bản bài kiểm tra mới'));
           await screen.click(screen.button('Tiếp theo'));
           const command = screen.lastCall(
-            assessmentV1Endpoints.saveCourseExam,
+            assessmentV1Endpoints.saveDraftExam,
           )?.body;
-          expect(command).toBeDefined();
-          expect(command).not.toHaveProperty('quizId');
-          expect(command).not.toHaveProperty('expectedQuizVersion');
           expect(command).toMatchObject({
-            courseId: 6,
+            lessonId: null,
+            quizId: null,
+            expectedQuizVersion: null,
+            replacedQuizId: 2,
             quiz: { selectionMode: 'FIXED' },
           });
         });
@@ -1855,19 +2177,18 @@ describe('CourseEditor', () => {
           ).not.toBe('Thi cuối khóa: Tổng quan hệ thống Core Banking');
           await screen.click(button('Hủy cấu hình bài kiểm tra'));
           expect(exam().value).toBe('2');
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(0);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(0);
           await screen.choose(exam(), 'create');
           await chooseFixedTwo();
           await screen.click(screen.button('Tiếp theo'));
-          const command = screen.lastCall(assessmentV1Endpoints.saveCourseExam)
-            ?.body as { draft: SaveDraftCommand };
-          expect(command).toBeDefined();
-          expect(command).not.toHaveProperty('quizId');
-          expect(command.draft.finalQuizId).toBe(2);
+          const command = screen.lastCall(
+            assessmentV1Endpoints.saveDraftExam,
+          )?.body;
+          expect(command).toMatchObject({ quizId: null, replacedQuizId: 2 });
           expect(JSON.stringify(command)).not.toContain(
             '"finalQuizId":"create"',
           );
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(1);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(1);
         });
 
         it('keeps exam fields and selected questions while going back, then saves once on Continue', async () => {
@@ -1881,14 +2202,14 @@ describe('CourseEditor', () => {
           expect(
             screen.el.querySelector('app-course-rules')?.hasAttribute('hidden'),
           ).toBe(true);
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(0);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(0);
           await step('Bài kiểm tra & điều kiện');
           expect(
             (screen.field('Tên bài kiểm tra') as HTMLInputElement).value,
           ).toBe('Giữ cấu hình khi quay lại');
           expect(questionBoxes().filter((box) => box.checked)).toHaveLength(2);
           await saveExam();
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(1);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(1);
           expect(
             screen.el.querySelector('[aria-current="step"]')?.textContent,
           ).toContain('Đối tượng & xuất bản');
@@ -1902,7 +2223,7 @@ describe('CourseEditor', () => {
             'Giữ nguyên dữ liệu khi lỗi',
           );
           screen.calls.mockImplementation((endpoint, request) =>
-            endpoint === assessmentV1Endpoints.saveCourseExam
+            endpoint === assessmentV1Endpoints.saveDraftExam
               ? backendRefusal('internalError')
               : original(endpoint, request),
           );
@@ -1913,7 +2234,7 @@ describe('CourseEditor', () => {
           expect(
             quizFields().querySelector('ui-alert[tone="danger"]'),
           ).toBeTruthy();
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(1);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(1);
           expect(screen.callsTo(assessmentV1Endpoints.createQuiz)).toBe(0);
         });
 
@@ -1927,7 +2248,7 @@ describe('CourseEditor', () => {
           await screen.click(screen.button('Tiếp theo'));
           expect(screen.text()).toContain('Thời gian tối thiểu 1.');
           expect(screen.text()).toContain('Chọn đủ câu hỏi');
-          expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(0);
+          expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(0);
         });
 
         it('publishes a fixed draft exam with the course without replacing the selected questions', async () => {
@@ -2050,8 +2371,7 @@ describe('CourseEditor', () => {
       const editor = drawer.querySelector<HTMLElement>(
         '[contenteditable="true"]',
       )!;
-      editor.textContent = 'Nội dung bài đầu tiên.';
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      pasteLessonHtml(editor, 'Nội dung bài đầu tiên.');
       await screen.click(screen.button('Lưu', drawer));
     }
 
@@ -2078,7 +2398,7 @@ describe('CourseEditor', () => {
         (screen.field('Tên bài kiểm tra', drawer) as HTMLInputElement).value,
       ).toBe('Bài kiểm tra chương 1 bài 1');
       await screen.click(screen.button('Lưu', drawer));
-      expect(screen.callsTo(assessmentV1Endpoints.saveCourseExam)).toBe(0);
+      expect(screen.callsTo(assessmentV1Endpoints.saveDraftExam)).toBe(0);
       expect(screen.drawer()).toBeTruthy();
       const question = drawer.querySelector<HTMLInputElement>(
         '.course-exam-form__question input',
@@ -2091,7 +2411,7 @@ describe('CourseEditor', () => {
           request,
         ) as FakeReply;
       screen.calls.mockImplementation((endpoint, request) =>
-        endpoint === assessmentV1Endpoints.saveCourseExam
+        endpoint === assessmentV1Endpoints.saveDraftExam
           ? backendRefusal('internalError')
           : original(endpoint, request),
       );
@@ -2102,9 +2422,9 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Lưu', drawer));
       await vi.waitFor(() => expect(screen.drawer()).toBeFalsy());
       expect(
-        screen.lastCall(assessmentV1Endpoints.saveCourseExam)?.body,
+        screen.lastCall(assessmentV1Endpoints.saveDraftExam)?.body,
       ).toMatchObject({
-        lessonTarget: { chapter: 0, lesson: 0 },
+        lessonId: expect.any(Number),
         quiz: { title: 'Bài kiểm tra chương 1 bài 1', quizType: 'PRACTICE' },
         pool: { items: [{ sortNo: 0 }] },
       });
@@ -2145,110 +2465,17 @@ describe('CourseEditor', () => {
       expect(kept).not.toHaveBeenCalled();
     });
 
-    // Hidden while AI_COURSE_COMPOSE_ENABLED is off; a test below checks it stays hidden then.
-    describe.skipIf(!AI_COURSE_COMPOSE_ENABLED)('"Soạn cùng trợ lý"', () => {
-      const draftButton = () => screen.button('Soạn cùng trợ lý');
+    it('offers no drafting with an in-house assistant, only the page itself', async () => {
+      await screen.open('/admin/courses/new');
 
-      it('replaces the old "Soạn bằng AI" switch, the "Tạo bằng AI" button and its section', async () => {
-        await screen.open('/admin/courses/new');
-
-        expect(draftButton()).toBeTruthy();
-        expect(screen.text()).not.toContain('Soạn bằng AI');
-        expect(screen.button('Tạo bằng AI')).toBeUndefined();
-        expect(screen.el.querySelector('[uiSwitch], .ai-section')).toBeNull();
-        expect(screen.field('Đối tượng học viên')).toBeUndefined();
-      });
-
-      it('is absent on an existing course', async () => {
-        await screen.open('/admin/courses/6/edit');
-
-        expect(draftButton()).toBeUndefined();
-      });
-
-      it('is absent for a role that may not generate a course', async () => {
-        await screen.open('/admin/courses/new');
-        fakeSession().user.update((user) => user && { ...user, grants: [] });
-        await screen.settle();
-
-        expect(draftButton()).toBeUndefined();
-      });
-
-      it('opens the file picker in its own click, then the chat on a new conversation, and the file picked lands on step 1 of a session', async () => {
-        await screen.open('/admin/courses/new');
-        const chat = TestBed.inject(AgentChatStore);
-        chat.setTurns([
-          {
-            id: 1,
-            question: 'Câu cũ',
-            reply: {
-              status: 'done',
-              toolName: null,
-              text: 'Trả lời cũ',
-              citations: [],
-              navigatedTo: null,
-              action: null,
-              error: null,
-            },
-          },
-        ]);
-        chat.setConversationId(77);
-        const widget = TestBed.createComponent(ChatWidget);
-        await screen.settle();
-        const opened = vi
-          .spyOn(HTMLInputElement.prototype, 'click')
-          .mockImplementation(() => undefined);
-        const picker = screen.el.querySelector<HTMLInputElement>(
+      expect(screen.button('Soạn cùng trợ lý')).toBeUndefined();
+      expect(
+        screen.el.querySelector(
           '.course-editor__head-state input[type="file"]',
-        )!;
-
-        draftButton()?.click();
-        // The browser opens the picker only from the click itself, not after it.
-        expect(opened.mock.contexts).toEqual([picker]);
-        expect(chat.isOpen$()).toBe(false);
-
-        const file = new File(['# Quy trình'], 'quy-trinh.md', {
-          type: 'text/markdown',
-        });
-        Object.defineProperty(picker, 'files', {
-          value: { item: () => file, 0: file, length: 1 },
-          configurable: true,
-        });
-        picker.dispatchEvent(new Event('change'));
-        await widget.whenStable();
-
-        const panel = widget.nativeElement as HTMLElement;
-        expect(panel.querySelector('[role="dialog"]')).not.toBeNull();
-        expect(chat.turns$().map((turn) => turn.question)).toEqual([
-          DRAFTING_SOURCE_QUESTION,
-        ]);
-        opened.mockRestore();
-
-        await vi.waitFor(() =>
-          expect(screen.url()).toMatch(/^\/admin\/courses\/new\?session=\d+$/),
-        );
-        expect(screen.callsTo(draftingSessionEndpoints.uploadSource)).toBe(1);
-        expect(screen.callsTo(courseJobEndpoints.start)).toBe(0);
-        await screen.settle();
-        expect(currentStep()).toContain('Thông tin cơ bản');
-        expect(screen.callsTo(draftingSessionEndpoints.get)).toBeGreaterThan(0);
-        expect(draftButton()).toBeUndefined();
-        widget.destroy();
-      });
+        ),
+      ).toBeNull();
+      expect(screen.callsTo(draftingSessionEndpoints.get)).toBe(0);
     });
-
-    it.skipIf(AI_COURSE_COMPOSE_ENABLED)(
-      'offers no "Soạn cùng trợ lý" while drafting with the in-house assistant is off',
-      async () => {
-        await screen.open('/admin/courses/new');
-
-        expect(screen.button('Soạn cùng trợ lý')).toBeUndefined();
-        expect(
-          screen.el.querySelector(
-            '.course-editor__head-state input[type="file"]',
-          ),
-        ).toBeNull();
-      },
-    );
 
     it('stays on an empty first step on "Tiếp theo", lists it and focuses its first error', async () => {
       await screen.open('/admin/courses/new');
@@ -2384,7 +2611,8 @@ describe('CourseEditor', () => {
       await screen.click(screen.button('Lưu nháp'));
 
       expect(screen.callsTo(courseEndpoints.createCourse)).toBe(1);
-      expect(screen.callsTo(courseEndpoints.saveDraft)).toBe(1);
+      expect(screen.callsTo(courseEndpoints.saveStructure)).toBe(1);
+      expect(screen.callsTo(courseEndpoints.saveLesson)).toBe(1);
       const body = screen.lastCall(courseEndpoints.createCourse)
         ?.body as CreateCourseCommand;
       expect(body).toMatchObject({
@@ -2396,7 +2624,7 @@ describe('CourseEditor', () => {
         },
       });
       expect(body.ownerOrgId).toBeGreaterThan(0);
-      expect(screen.lastCall(courseEndpoints.saveDraft)?.body).toMatchObject({
+      expect(savedDraft(screen)).toMatchObject({
         chapters: [{ title: 'Chương 1', lessons: [{ title: 'Bài đầu tiên' }] }],
       });
       expect(navigate).toHaveBeenCalledWith(
@@ -2462,7 +2690,8 @@ describe('CourseEditor', () => {
 
       expect(screen.callsTo(courseEndpoints.createCourse)).toBe(1);
       expect(screen.lastCall(courseEndpoints.publish)?.body).toEqual({
-        expectedVersion: 2,
+        // Each part saved raises it: the chapter with its lesson, then the lesson's content.
+        expectedVersion: 3,
       });
       await vi.waitFor(() => expect(screen.url()).toBe('/admin/courses'));
       expect(screen.text(document.body)).toContain('Đã xuất bản khóa học');
@@ -2594,8 +2823,7 @@ describe('CourseEditor', () => {
         expect(screen.button('Lưu nháp')!.disabled).toBe(false);
 
         await screen.click(screen.button('Lưu nháp'));
-        const saved = screen.lastCall(courseEndpoints.saveDraft)
-          ?.body as SaveDraftCommand;
+        const saved = savedDraft(screen);
         expect(saved.chapters[0].lessons[0].blocks[1]).toMatchObject({
           blockType: 'pdf',
           assets: [{ assetId: expect.any(Number), usage: 'primary' }],
@@ -2691,8 +2919,7 @@ describe('CourseEditor', () => {
 
         await finishUploads();
         await screen.click(screen.button('Lưu nháp'));
-        const saved = screen.lastCall(courseEndpoints.saveDraft)
-          ?.body as SaveDraftCommand;
+        const saved = savedDraft(screen);
         expect(saved.chapters[0].lessons[0].blocks[1].assets).toHaveLength(1);
       });
 
@@ -2988,11 +3215,35 @@ describe('CourseEditor', () => {
 
         await finishUploads();
         await screen.click(screen.button('Lưu nháp'));
-        const lessons = (
-          screen.lastCall(courseEndpoints.saveDraft)?.body as SaveDraftCommand
-        ).chapters[0].lessons;
+        const lessons = savedDraft(screen).chapters[0].lessons;
         expect(lessons[0].blocks).toHaveLength(1);
         expect(lessons[1].blocks[1].assets).toHaveLength(1);
+      });
+
+      it('attaches an upload that ends after a save to its block, even once the lesson has moved', async () => {
+        const drawer = await startPdfUpload();
+        await tap(screen.button('Lưu', drawer));
+        await addSecondLesson(true);
+        const editor = screen.page<CourseEditor>() as unknown as {
+          draftValue: () => CourseDraftValue;
+        };
+        const block = () =>
+          editor
+            .draftValue()
+            .chapters[0].lessons.flatMap((l) => l.blocks)
+            .find((b) => b.blockType === 'pdf')!;
+        // Its block would have no file, so the lesson waits for the upload.
+        expect(block().id).toBeUndefined();
+
+        await moveFirstDown(true);
+        await finishUploads();
+
+        expect(block()).toMatchObject({ id: expect.any(Number) });
+        expect(block().assets).toHaveLength(1);
+        await screen.click(screen.button('Lưu nháp'));
+        const sent = savedDraft(screen).chapters[0].lessons[1].blocks[1];
+        expect(sent).toMatchObject({ blockType: 'pdf' });
+        expect(sent.assets).toHaveLength(1);
       });
 
       it('offers an interrupted upload on the moved lesson after a save and a reload', async () => {
@@ -3241,6 +3492,18 @@ describe('CourseEditor', () => {
     });
 
     describe('the outline rows', () => {
+      it('name who changed a lesson last once it is saved', async () => {
+        await screen.open('/admin/courses/6/edit');
+        await step('Nội dung khóa học');
+        await screen.click(screen.button('Thêm bài học'));
+        await screen.click(screen.button('Văn bản', screen.drawer()!));
+        await screen.click(screen.button('Lưu', screen.drawer()!));
+
+        expect(screen.text()).toMatch(
+          /Sửa lần cuối bởi \S.*, \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}/,
+        );
+      });
+
       const lessonRow = () =>
         screen.el.querySelector<HTMLElement>('ui-sortable-item')!;
       const iconButtons = (row: HTMLElement) =>
@@ -3324,8 +3587,7 @@ describe('CourseEditor', () => {
     async function savedVideo() {
       await screen.click(screen.button('Lưu', screen.drawer()!));
       await screen.click(screen.button('Lưu nháp'));
-      const { chapters } = screen.lastCall(courseEndpoints.saveDraft)
-        ?.body as SaveDraftCommand;
+      const { chapters } = savedDraft(screen);
       return chapters
         .flatMap((c) => c.lessons)
         .flatMap((l) => l.blocks)
@@ -3517,9 +3779,8 @@ describe('CourseEditor', () => {
       await architectureLesson();
       await screen.click(screen.button('Xoá', screen.drawer()!));
       await pickTranscript(txt(TIMED));
-      await screen.click(screen.button('Lưu', screen.drawer()!));
       screen.calls.mockImplementation((endpoint, request) =>
-        endpoint === courseEndpoints.saveDraft
+        endpoint === courseEndpoints.saveLesson
           ? {
               status: 200,
               body: envelopeError(
@@ -3541,7 +3802,7 @@ describe('CourseEditor', () => {
               request,
             ),
       );
-      await screen.click(screen.button('Lưu nháp'));
+      await screen.click(screen.button('Lưu', screen.drawer()!));
 
       expect(screen.text()).toContain(
         'Thời điểm của đoạn transcript phải tăng dần.',

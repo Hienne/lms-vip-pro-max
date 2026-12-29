@@ -4,9 +4,9 @@ import {
   ConfirmOutlineCommandSchema,
   ConfirmRulesCommandSchema,
   draftingSessionEndpoints,
-  StartDraftingFieldsSchema,
   type AnyEndpoint,
   type CourseDetail,
+  type ConfirmOutlineCommand,
   type ConfirmRulesCommand,
   type CreateCourseCommand,
   type DraftingSession,
@@ -14,8 +14,7 @@ import {
   type DraftingStepNumber,
   type LessonNote,
   type OutlineProposal,
-  type SaveDraftCommand,
-  type StartDraftingFields,
+  type SaveStructureCommand,
 } from '@lms/contracts';
 import { backendRefusal, BACKEND_RESPONSES } from '../backend-responses';
 import type { FakeReply, FakeRequest } from '../backend/fake-backend';
@@ -26,9 +25,9 @@ import {
 } from './drafting-session.fixtures';
 
 // The backend's drafting sessions (corebanking-academy `assistant/drafting`) as the in-app mock:
-// sessions live in memory and a proposing step becomes ready after a few looks at the session, so
-// the editor's fill, confirm, propose-again, stop and failures can be tried without a model. The
-// knobs below let a spec fail a step, take a course code or change how long a proposal takes.
+// sessions live in memory. The Trợ lý ngoài starts one and proposes its steps over MCP, which the app
+// never calls: a spec plays that part with `startExternal` and `proposeExternal`, then tries the
+// editor's fill, confirm, propose-again and stop. `takeCodeOnConfirm` makes a course code taken.
 
 const ok = (data: unknown): FakeReply => ({
   status: 200,
@@ -48,9 +47,6 @@ const invalidState = (message = INVALID_STATE_MESSAGE): FakeReply => ({
   ),
 });
 
-/** A session the assistant still works in: a failed one is retried or filled by hand. */
-const isOpen = (session: DraftingSession) =>
-  session.status === 'active' || session.status === 'failed';
 const fieldRequired = (field: string, message: string): FakeReply => ({
   status: 200,
   body: envelopeError(
@@ -70,30 +66,6 @@ const takenCode = (): FakeReply => {
   };
 };
 
-/** Files a user may upload for the assistant and leave unused within a day, as the server allows. */
-export const DRAFTING_UPLOADS_PER_DAY = 10;
-
-/** The server's refusal of an upload past the daily cap: why, and how long to wait, on `limit`. */
-const uploadLimit = (): FakeReply => ({
-  status: 200,
-  body: envelopeError(
-    'ASSISTANT-JOB_RATE_LIMITED',
-    'Đã hết lượt',
-    'Bạn đã tạo đủ số khóa học bằng AI cho phép trong ngày.',
-    [
-      {
-        field: 'limit',
-        code: 'DAILY_UPLOAD_LIMIT',
-        message: `Bạn đã tải lên ${DRAFTING_UPLOADS_PER_DAY} tài liệu cho trợ lý trong ngày, thử lại sau 3 giờ.`,
-      },
-    ],
-  ),
-});
-
-/** The runner's text for a document it could not read, the failure a spec asks for. */
-export const DRAFTING_STEP_FAILURE =
-  'Không đọc được tài liệu nguồn. Hãy thử lại hoặc tự điền bước này.';
-
 const CONFIRM_BODIES = {
   1: ConfirmBasicsCommandSchema,
   2: ConfirmOutlineCommandSchema,
@@ -101,37 +73,14 @@ const CONFIRM_BODIES = {
   4: ConfirmAudienceCommandSchema,
 } as const;
 
-/** A chat attachment uploaded as a course source: its uploader's, usable for one session. */
-interface MockSource {
-  readonly documentId: number;
-  readonly owner: string;
-  readonly fileName: string;
-  used: boolean;
-}
-
-/** Told when a step of a session gets its proposal, or fails: the chat's step message. */
-export type DraftingStepReady = (
-  owner: string,
-  session: DraftingSession,
-  step: DraftingStep,
-) => void;
-
 interface MockSession {
   session: DraftingSession;
   readonly owner: string;
-  readonly fields: StartDraftingFields;
-  /** Looks at the session while each step was proposing. */
-  readonly polls: Map<number, number>;
   /** The course code step 1 proposes; replaced when a confirm finds it taken. */
   code: string;
 }
 
 const now = () => new Date().toISOString();
-
-const formValue = (body: unknown, name: string): unknown =>
-  body instanceof FormData
-    ? body.get(name)
-    : (body as Record<string, unknown> | null)?.[name];
 
 const stepNumber = (value: unknown): DraftingStepNumber | undefined => {
   const step = Number(value);
@@ -151,7 +100,7 @@ export interface DraftingCourses {
   saveOutline(
     courseId: number,
     revisionId: number,
-    draft: SaveDraftCommand,
+    structure: SaveStructureCommand,
     aiGenerated: boolean,
   ): FakeReply | undefined;
   saveRules(
@@ -176,7 +125,7 @@ const lessonIncomplete = ({ lesson, blocks }: SavedLesson): boolean => {
 };
 
 /**
- * What still blocks publishing the saved draft, as step 4 lists it in the chat: the labels of the
+ * What still blocks publishing the saved draft, as step 4's proposal lists it: the labels of the
  * editor's failing required pre-publish checks (`draftChecks`), in its order, then how many
  * content lessons are still empty. A spec on the editor proves the two lists agree.
  */
@@ -262,27 +211,13 @@ const replyCode = (reply: FakeReply | undefined): unknown =>
     : undefined;
 
 export class DraftingSessionMock {
-  /** How many looks at a session still show a step `proposing` before its proposal is ready. */
-  pollsBeforeProposal = 2;
-
   private nextId = 1;
-  private nextDocument = 40;
   private nextCode = 1;
   private sessions: MockSession[] = [];
-  private readonly failing = new Set<DraftingStepNumber>();
   private readonly takenCodes = new Set<string>();
-  private readonly sources: MockSource[] = [];
 
-  /** Called each time a step becomes `proposed` or `failed`; the fake backend posts the step message. */
-  onStepReady: DraftingStepReady | undefined;
-
-  /** The courses the steps save into, for the session reads that make a proposal (step 4's check). */
+  /** The courses the steps save into, for the proposals made between calls (step 4's check). */
   private courses: DraftingCourses | undefined;
-
-  /** The next time `step` would be ready, it fails instead (once). */
-  failNext(step: DraftingStepNumber): void {
-    this.failing.add(step);
-  }
 
   /** A step 1 confirm with this course code is refused as taken, and a new code is proposed. */
   takeCodeOnConfirm(code: string): void {
@@ -303,37 +238,12 @@ export class DraftingSessionMock {
   ): FakeReply | undefined {
     if (!this.answers(endpoint)) return undefined;
     this.courses = courses;
-    if (endpoint === draftingSessionEndpoints.start)
-      return this.start(request, owner);
-    if (endpoint === draftingSessionEndpoints.uploadSource) {
-      const file = formValue(request.body, 'file');
-      if (!(file instanceof Blob)) return refusal('validationFailed');
-      // Like the server: a cap on the files waiting unused for a session.
-      const unused = this.sources.filter(
-        (item) => item.owner === owner && !item.used,
-      );
-      if (unused.length >= DRAFTING_UPLOADS_PER_DAY) return uploadLimit();
-      const source: MockSource = {
-        documentId: this.nextDocument++,
-        owner,
-        fileName: (file as File).name || 'tai-lieu.pdf',
-        used: false,
-      };
-      this.sources.push(source);
-      return ok({
-        documentId: source.documentId,
-        fileName: source.fileName,
-        status: 'ready',
-      });
-    }
     if (endpoint === draftingSessionEndpoints.forCourse) {
       const courseId = Number(request.params['courseId']);
       const entry = this.sessions.find(
         (item) => item.owner === owner && item.session.courseId === courseId,
       );
-      if (!entry) return ok(null);
-      this.advance(entry);
-      return ok(this.view(entry));
+      return ok(entry ? this.view(entry) : null);
     }
     const entry = this.sessions.find(
       (item) =>
@@ -341,114 +251,24 @@ export class DraftingSessionMock {
         item.session.id === Number(request.params['sessionId']),
     );
     if (!entry) return refusal('resourceNotFound');
-    if (endpoint === draftingSessionEndpoints.get) {
-      this.advance(entry);
-      return ok(this.view(entry));
-    }
+    if (endpoint === draftingSessionEndpoints.get) return ok(this.view(entry));
     if (endpoint === draftingSessionEndpoints.stop) return this.stop(entry);
     const step = stepNumber(request.params['step']);
     if (!step) return refusal('validationFailed');
     if (endpoint === draftingSessionEndpoints.confirm)
       return this.confirm(entry, step, request.body, courses);
-    if (endpoint === draftingSessionEndpoints.proposeAgain)
-      return this.proposeAgain(entry, step);
-    return this.manual(entry, step);
-  }
-
-  private start(request: FakeRequest, owner: string): FakeReply {
-    const file = formValue(request.body, 'file');
-    if (!(file instanceof Blob)) return refusal('validationFailed');
-    let fields: StartDraftingFields = {};
-    const text = formValue(request.body, 'fields');
-    if (typeof text === 'string' && text !== '') {
-      try {
-        fields = StartDraftingFieldsSchema.parse(JSON.parse(text));
-      } catch {
-        return refusal('validationFailed');
-      }
-    }
-    const conversation = formValue(request.body, 'conversationId');
-    return ok(
-      this.create(
-        owner,
-        fields,
-        {
-          documentId: this.nextDocument++,
-          fileName: (file as File).name || 'tai-lieu.pdf',
-        },
-        conversation == null || conversation === ''
-          ? null
-          : Number(conversation),
-      ),
-    );
+    return this.proposeAgain(entry, step);
   }
 
   /**
-   * `start_course_drafting` with the chat's attachment: a session for this conversation, from a
-   * source the owner uploaded that no session uses yet. `undefined` for any other document.
-   */
-  startFromSource(
-    owner: string,
-    documentId: number,
-    fields: StartDraftingFields,
-    conversationId: number | null,
-  ): DraftingSession | undefined {
-    const source = this.sources.find(
-      (item) =>
-        item.documentId === documentId && item.owner === owner && !item.used,
-    );
-    if (!source) return undefined;
-    source.used = true;
-    return this.create(owner, fields, source, conversationId);
-  }
-
-  private create(
-    owner: string,
-    fields: StartDraftingFields,
-    source: { readonly documentId: number; readonly fileName: string },
-    conversationId: number | null,
-  ): DraftingSession {
-    const time = now();
-    const entry: MockSession = {
-      owner,
-      fields,
-      polls: new Map(),
-      code: basicsProposalFixture.code,
-      session: {
-        id: this.nextId++,
-        status: 'active',
-        currentStep: 1,
-        courseId: null,
-        revisionId: null,
-        conversationId,
-        source: {
-          documentId: source.documentId,
-          fileName: source.fileName,
-          status: 'ready',
-        },
-        error: null,
-        steps: [draftingStepFixture(1, 'proposing')],
-        createTime: time,
-        updateTime: time,
-        proposer: 'assistant',
-        sourceName: null,
-      },
-    };
-    this.sessions.unshift(entry);
-    return this.view(entry);
-  }
-
-  /**
-   * `start_course_drafting` of a Trợ lý ngoài: a session with no source, named after the document
-   * on the author's machine, waiting on step 1 until {@link proposeExternal}. Reading it never
+   * `start_course_drafting` of a Trợ lý ngoài: a session named after the document on the author's
+   * machine, waiting on step 1 until {@link proposeExternal}. Reading it never
    * brings a proposal closer: only the Trợ lý ngoài proposes.
    */
   startExternal(owner: string, sourceName: string): DraftingSession {
     const time = now();
     const entry: MockSession = {
       owner,
-      fields: {},
-      polls: new Map(),
       code: basicsProposalFixture.code,
       session: {
         id: this.nextId++,
@@ -456,13 +276,9 @@ export class DraftingSessionMock {
         currentStep: 1,
         courseId: null,
         revisionId: null,
-        conversationId: null,
-        source: null,
-        error: null,
         steps: [draftingStepFixture(1, 'proposing')],
         createTime: time,
         updateTime: time,
-        proposer: 'external',
         sourceName,
       },
     };
@@ -481,25 +297,13 @@ export class DraftingSessionMock {
     const waiting = entry?.session.steps.find(
       (step) => step.state === 'proposing',
     );
-    if (!entry || entry.session.proposer !== 'external' || !waiting)
-      return undefined;
+    if (!entry || !waiting) return undefined;
     this.replace(entry, this.proposed(entry, waiting.step));
+    // A proposal of the outline or questions in a course that exists makes it AI made.
+    const courseId = entry.session.courseId;
+    if (courseId !== null && (waiting.step === 2 || waiting.step === 3))
+      this.courses?.markAiGenerated?.(courseId);
     return this.view(entry);
-  }
-
-  /** The state of a step of the owner's session now, for the chat's card; `undefined` when none. */
-  stepState(
-    owner: string,
-    sessionId: number,
-    step: number,
-  ): { state: DraftingStep['state']; courseId: number | null } | undefined {
-    const entry = this.sessions.find(
-      (item) => item.owner === owner && item.session.id === sessionId,
-    );
-    const found = entry && this.stepOf(entry, step);
-    return entry && found
-      ? { state: found.state, courseId: entry.session.courseId }
-      : undefined;
   }
 
   private confirm(
@@ -519,7 +323,7 @@ export class DraftingSessionMock {
       session.status !== 'active' ||
       step !== session.currentStep ||
       !current ||
-      !['proposed', 'failed', 'manual'].includes(current.state)
+      !['proposed', 'manual'].includes(current.state)
     ) {
       return invalidState();
     }
@@ -536,8 +340,6 @@ export class DraftingSessionMock {
         replyCode(created) === BACKEND_RESPONSES.learningDuplicate.code
       ) {
         this.proposeCode(entry, current, code);
-        // The chat says which code is proposed now.
-        this.ready(entry, 1);
         return takenCode();
       }
       if (created && !replyData(created)) return created;
@@ -556,7 +358,7 @@ export class DraftingSessionMock {
           'competencyId',
           'Chọn năng lực cho các câu hỏi trước khi chốt bước này.',
         );
-      if (rules.questions.length > 0 && rules.draft.programId == null)
+      if (rules.questions.length > 0 && rules.structure.programId == null)
         return fieldRequired(
           'draft.programId',
           'Chọn chương trình đào tạo để tạo bài kiểm tra từ các câu hỏi.',
@@ -573,18 +375,30 @@ export class DraftingSessionMock {
       if (savedReply && !replyData(savedReply)) return savedReply;
     }
     if (current.step === 2) {
-      const draft = (parsed.data as { draft: SaveDraftCommand }).draft;
+      const { structure } = parsed.data as ConfirmOutlineCommand;
       const proposal = current.proposal;
-      // The page sends what it holds, content included: the assistant itself never writes any.
       const proposedTitles = new Set(
         (proposal?.chapters ?? []).flatMap((chapter) =>
           chapter.lessons.map((lesson) => lesson.title.trim()),
         ),
       );
       // AI made only when a proposed lesson is among the saved ones.
-      const keepsProposal = draft.chapters.some((chapter) =>
+      const savedTitles = new Map(
+        (session.courseId !== null
+          ? (courses?.detail?.(session.courseId)?.chapters ?? [])
+          : []
+        ).flatMap((chapter) =>
+          chapter.lessons.map(({ lesson }) => [lesson.id, lesson.title]),
+        ),
+      );
+      const keepsProposal = structure.chapters.some((chapter) =>
         chapter.lessons.some((lesson) =>
-          proposedTitles.has(lesson.title.trim()),
+          proposedTitles.has(
+            (lesson.lessonId
+              ? savedTitles.get(lesson.lessonId)
+              : lesson.title
+            )?.trim() ?? '',
+          ),
         ),
       );
       const savedReply =
@@ -592,7 +406,7 @@ export class DraftingSessionMock {
           ? courses?.saveOutline(
               session.courseId,
               session.revisionId,
-              draft,
+              structure,
               keepsProposal,
             )
           : undefined;
@@ -613,13 +427,12 @@ export class DraftingSessionMock {
                 })),
       };
     }
-    this.replace(entry, { ...confirmed, state: 'confirmed', error: null });
+    this.replace(entry, { ...confirmed, state: 'confirmed' });
     if (step === 4) {
       session.status = 'finished';
     } else {
       const next = (step + 1) as DraftingStepNumber;
       session.currentStep = next;
-      entry.polls.set(next, 0);
       session.steps = [
         ...session.steps,
         draftingStepFixture(next, 'proposing'),
@@ -629,7 +442,7 @@ export class DraftingSessionMock {
   }
 
   /**
-   * Step 1 proposes a new code after a taken one, with a line for the chat, as the server does.
+   * Step 1 proposes a new code after a taken one, with a note of it, as the server does.
    */
   private proposeCode(
     entry: MockSession,
@@ -637,7 +450,7 @@ export class DraftingSessionMock {
     taken: string,
   ): void {
     entry.code = this.freshCode();
-    // A step with no proposal (filled by hand, failed) gets one holding only the code.
+    // A step with no proposal (filled by hand) gets one holding only the code.
     if (current.step === 1) {
       this.replace(entry, {
         ...current,
@@ -660,21 +473,13 @@ export class DraftingSessionMock {
       return invalidState(
         'Chỉ đề xuất lại được bước trợ lý đang soạn. Các bước đã chốt, bạn tự sửa rồi Lưu nháp.',
       );
-    if (
-      !isOpen(entry.session) ||
-      !current ||
-      !['proposed', 'failed'].includes(current.state)
-    )
+    if (entry.session.status !== 'active' || current?.state !== 'proposed')
       return invalidState('Bước này không đề xuất lại được lúc này.');
-    entry.polls.set(step, 0);
     this.replace(entry, {
       ...current,
       state: 'proposing',
       proposal: null,
-      error: null,
     });
-    entry.session.status = 'active';
-    entry.session.error = null;
     return ok(this.view(entry));
   }
 
@@ -691,58 +496,6 @@ export class DraftingSessionMock {
         });
     }
     return ok(this.view(entry));
-  }
-
-  private manual(entry: MockSession, step: DraftingStepNumber): FakeReply {
-    const current = this.stepOf(entry, step);
-    if (
-      !isOpen(entry.session) ||
-      step !== entry.session.currentStep ||
-      !current ||
-      current.state === 'confirmed'
-    ) {
-      return invalidState('Bước này không tự điền được lúc này.');
-    }
-    this.replace(entry, { ...current, state: 'manual', error: null });
-    entry.session.status = 'manual';
-    entry.session.error = null;
-    return ok(this.view(entry));
-  }
-
-  /** Each look at the session brings every proposing step closer to its proposal. */
-  private advance(entry: MockSession): void {
-    // A Trợ lý ngoài proposes on its own time ({@link proposeExternal}).
-    if (entry.session.proposer === 'external') return;
-    for (const step of entry.session.steps) {
-      if (step.state !== 'proposing') continue;
-      const polls = entry.polls.get(step.step) ?? 0;
-      if (polls < this.pollsBeforeProposal) {
-        entry.polls.set(step.step, polls + 1);
-        continue;
-      }
-      if (this.failing.delete(step.step)) {
-        this.replace(entry, {
-          ...step,
-          state: 'failed',
-          error: DRAFTING_STEP_FAILURE,
-        });
-        entry.session.status = 'failed';
-        entry.session.error = DRAFTING_STEP_FAILURE;
-        this.ready(entry, step.step);
-        continue;
-      }
-      this.replace(entry, this.proposed(entry, step.step));
-      // A proposal of the outline or questions in a course that exists makes it AI made.
-      const courseId = entry.session.courseId;
-      if (courseId !== null && (step.step === 2 || step.step === 3))
-        this.courses?.markAiGenerated?.(courseId);
-      this.ready(entry, step.step);
-    }
-  }
-
-  private ready(entry: MockSession, step: DraftingStepNumber): void {
-    const reached = this.stepOf(entry, step);
-    if (reached) this.onStepReady?.(entry.owner, this.view(entry), reached);
   }
 
   private proposed(entry: MockSession, step: DraftingStepNumber): DraftingStep {
@@ -764,12 +517,7 @@ export class DraftingSessionMock {
     if (ready.step !== 1 || !ready.proposal) return ready;
     return {
       ...ready,
-      proposal: {
-        ...ready.proposal,
-        title: entry.fields.title || ready.proposal.title,
-        level: entry.fields.level ?? ready.proposal.level,
-        code: entry.code,
-      },
+      proposal: { ...ready.proposal, code: entry.code },
     };
   }
 

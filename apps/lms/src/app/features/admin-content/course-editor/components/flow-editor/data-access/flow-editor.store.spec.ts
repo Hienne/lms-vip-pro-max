@@ -155,9 +155,6 @@ describe('FlowEditorStore', () => {
     store.focusStep(2);
     store.closeBuilder();
     expect(store.activeStep$()).toBeNull();
-    expect(store.summary$()).toBe(
-      `${NAPAS_FLOW.objects.length} đối tượng · 10 bước chuyển`,
-    );
   });
 
   it('lights nothing until a step is clicked, then the step in the form wins', () => {

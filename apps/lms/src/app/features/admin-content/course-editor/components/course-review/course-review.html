@@ -1,7 +1,14 @@
 <div class="course-review">
   <div class="course-review__main">
+    @if (store.manages$()) {
     <app-assign-rows />
     <app-share-units />
+    } @else {
+    <ui-alert tone="info" [announce]="false">
+      Người quản lý khóa học xuất bản, giao và chia sẻ khóa học này. Hãy lưu
+      nháp rồi báo cho họ khi nội dung đã xong.
+    </ui-alert>
+    }
   </div>
   <div class="course-review__side">
     <section uiCard>
@@ -32,6 +39,11 @@
           </li>
           }
         </ul>
+        @if (store.dirty$() && !store.isCreate$()) {
+        <p class="course-review__verdict">
+          Đang kiểm tra bản đã lưu. Trang còn thay đổi chưa lưu.
+        </p>
+        }
         <p class="course-review__verdict" aria-live="polite">
           {{ ready() ? 'Sẵn sàng xuất bản.' : 'Hoàn thiện các mục trên trước khi
           xuất bản.' }}
@@ -57,7 +69,7 @@
           </div>
           <div>
             <dt>Điểm thưởng</dt>
-            <dd>{{ draft().rewardPoints().value() }}</dd>
+            <dd>{{ published().rewardPoints }}</dd>
           </div>
         </dl>
       </div>

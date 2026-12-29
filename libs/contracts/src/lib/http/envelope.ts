@@ -72,6 +72,8 @@ export const MESSAGE_CODE_KIND = {
   'LEARNING-INVALID_REFERENCE': 'refused',
   // Publishing a course whose final exam quiz is not published: the author publishes the quiz first.
   'LEARNING-FINAL_EXAM_UNPUBLISHED': 'refused',
+  // Publishing while a text several people type in is not saved yet: the message names the lessons.
+  'LEARNING-TEXT_NOT_SAVED': 'refused',
   // A course code already in use: the create form shows it on the code field.
   'LEARNING-DUPLICATE': 'refused',
   // Community: valid requests the server cannot apply as sent. A stale version
