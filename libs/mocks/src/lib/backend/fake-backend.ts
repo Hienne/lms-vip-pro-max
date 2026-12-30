@@ -65,9 +65,6 @@ import {
   roleMissing,
   saveRoleRejected,
   systemRoleLocked,
-  userAttemptFixtures,
-  userAuditFixtures,
-  userCourseFixtures,
 } from '../admin-org/admin-org.fixtures';
 import {
   AGENT_PROFILE_CARD_TITLE,
@@ -241,7 +238,7 @@ const PROFILE_FIELDS = [
  * The backend's identity and organisation services, in memory, on the demo seed: the same
  * statuses, codes, scoping and PATCH semantics as corebanking-academy, minus what no screen
  * needs (audit, locking, token expiry). It also answers the endpoints the backend lacks
- * (`served: 'mock'`: role CRUD, a user's courses, attempts and activity, the shell's nav counts)
+ * (`served: 'mock'`: role CRUD, the shell's nav counts)
  * so the app has one mock to talk to; those never check the caller, since a dev build can send
  * them with a token this database did not issue. One instance is one database; reload the page to reset
  * it. The mock API in the app and the specs both call `handle`.
@@ -312,6 +309,7 @@ export class FakeBackend {
           teamId: u.teamId,
           email: u.email,
         })),
+    account: (userId) => this.users.find((u) => u.userId === userId),
     managedTeams: (request) => this.managedTeams(request),
     quizStatus: (quizId) => this.authoring.quizStatus(quizId),
     publishLessonQuizzes: (request, courseId, ids) => {
@@ -411,9 +409,6 @@ export class FakeBackend {
     [organizationEndpoints.createTeam, (r) => this.createTeam(r)],
     [organizationEndpoints.updateTeam, (r) => this.updateTeam(r)],
     [organizationEndpoints.deleteTeam, (r) => this.deleteTeam(r)],
-    [adminOrgEndpoints.userCourses, () => ok(userCourseFixtures)],
-    [adminOrgEndpoints.userAttempts, () => ok(userAttemptFixtures)],
-    [adminOrgEndpoints.userAudit, () => ok(userAuditFixtures)],
     [adminOrgEndpoints.roles, () => this.listMockRoles()],
     [adminOrgEndpoints.saveRole, (r) => this.saveMockRole(r)],
     [adminOrgEndpoints.deleteRole, (r) => this.deleteMockRole(r)],

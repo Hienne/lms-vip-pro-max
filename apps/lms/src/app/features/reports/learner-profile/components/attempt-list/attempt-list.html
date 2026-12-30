@@ -1,0 +1,51 @@
+<ui-section-card title="Lịch sử thi">
+  @if (store.error$(); as error) {
+  <ui-error-state
+    title="Không tải được lịch sử thi"
+    [message]="error.message"
+    (retry)="store.retry()"
+  />
+  } @else if (store.isLoading$()) {
+  <div uiSkeleton variant="block" class="attempt-list__placeholder"></div>
+  } @else {
+  <ui-data-table
+    caption="Các lần thi"
+    [columns]="columns"
+    [rows]="store.rows$()"
+    [total]="store.total$()"
+    [page]="store.page$()"
+    [pageSize]="store.pageSize$()"
+    (pageChange)="store.showPage($event)"
+    (pageSizeChange)="store.changePageSize($event)"
+  >
+    <ng-template uiDataTableCell="quizTitle" [of]="store.rows$()" let-row>
+      <span uiTablePrimary>{{ row.quizTitle }}</span>
+    </ng-template>
+    <ng-template uiDataTableCell="courseTitle" [of]="store.rows$()" let-row>
+      {{ row.courseTitle ?? '—' }}
+    </ng-template>
+    <ng-template uiDataTableCell="startedAt" [of]="store.rows$()" let-row>
+      {{ row.startedAt | fmtDatetime }}
+    </ng-template>
+    <ng-template uiDataTableCell="correctCount" [of]="store.rows$()" let-row>
+      {{ row.correctCount === null ? '—' : row.correctCount + '/' +
+      row.totalQuestions }}
+    </ng-template>
+    <ng-template uiDataTableCell="scorePercent" [of]="store.rows$()" let-row>
+      {{ row.scorePercent === null ? '—' : (row.scorePercent | fmtPct: 2) }}
+    </ng-template>
+    <ng-template uiDataTableCell="passed" [of]="store.rows$()" let-row>
+      @switch (row.status) { @case ('IN_PROGRESS') {
+      <span class="attempt-list__state">Đang làm</span>
+      } @case ('VOIDED') {
+      <span class="attempt-list__state">Đã hủy</span>
+      } @default { @if (row.passed) {
+      <span uiBadge tone="success"><ui-icon name="check" />Đạt</span>
+      } @else {
+      <span uiBadge tone="danger"><ui-icon name="x" />Chưa đạt</span>
+      } } }
+    </ng-template>
+    <ui-empty slot="empty" variant="inline" title="Chưa có lần thi." />
+  </ui-data-table>
+  }
+</ui-section-card>

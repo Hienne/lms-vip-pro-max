@@ -3,26 +3,12 @@ import { adminOrgEndpoints } from './admin-org.endpoints';
 import { SaveRoleCommandSchema } from './admin-org.schema';
 
 describe('admin-org endpoints (mock only)', () => {
-  it('keeps only what the backend lacks: role CRUD and the user detail tabs', () => {
-    expect(Object.keys(adminOrgEndpoints).sort()).toEqual(
-      [
-        'deleteRole',
-        'roles',
-        'saveRole',
-        'userAttempts',
-        'userAudit',
-        'userCourses',
-      ].sort(),
-    );
-  });
-
-  it('builds the per-user urls from the staff code, leading zeros kept', () => {
-    expect(toUrl(adminOrgEndpoints.userCourses, { userId: '000004' })).toBe(
-      '/api/admin/users/000004/courses',
-    );
-    expect(toUrl(adminOrgEndpoints.userAudit, { userId: '000004' })).toBe(
-      '/api/admin/users/000004/audit',
-    );
+  it('keeps only what the backend lacks: role CRUD', () => {
+    expect(Object.keys(adminOrgEndpoints).sort()).toEqual([
+      'deleteRole',
+      'roles',
+      'saveRole',
+    ]);
   });
 
   it('saves a role as a name, a description and backend function codes', () => {

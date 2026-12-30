@@ -70,6 +70,10 @@ const reportSteps: readonly StepContent[] = [
     '#report-filters',
   ],
   [
+    'Mở hồ sơ học tập của một người',
+    'Ở bảng theo học viên của Tiến độ & hoàn thành hoặc ở Kết quả của báo cáo Đánh giá, bấm tên để xem khóa học, lộ trình và lịch sử thi của người đó. Bạn chỉ mở được người đang thuộc đơn vị hoặc nhóm bạn phụ trách.',
+  ],
+  [
     'Đối chiếu bảng và xuất CSV',
     'Đọc phạm vi cạnh biểu đồ. Một số bộ lọc trong Đánh giá chỉ áp dụng cho bảng. Khi bảng ra đúng dữ liệu, bấm Xuất CSV để lấy toàn bộ bản ghi khớp bộ lọc.',
   ],
@@ -412,6 +416,17 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
   ]),
   ...screen('/reports', 'REPORTING', reportSteps),
   ...screen('/reports/:dim', 'REPORTING', reportSteps),
+  ...screen('/reports/learners/:userId', 'REPORTING', [
+    [
+      'Đọc số liệu của một người',
+      'Dải số liệu đếm khóa học theo trạng thái; một khóa quá hạn vẫn được tính ở trạng thái học của nó. Hồ sơ có cả khóa người đó học khi còn ở nhóm khác, nên số liệu có thể khác báo cáo.',
+      'ui-stat-strip',
+    ],
+    [
+      'Lọc khóa học',
+      'Chọn Quá hạn, Đang học, Chưa học hoặc Đã hoàn thành để thu gọn bảng khóa học. Lộ trình học và lịch sử thi nằm bên dưới; trang này chỉ để xem.',
+    ],
+  ]),
   ...screen('/reports/gamification', 'REPORTING', [
     reportSteps[0],
     [
@@ -561,6 +576,10 @@ export const PAGE_GUIDE_STEPS: readonly UsageGuideStep[] = [
     [
       'Điều chỉnh thông tin và quyền',
       'Cập nhật hồ sơ ở phần thông tin. Ở phần vai trò, chọn quyền và phạm vi đúng với công việc; rà soát lại danh sách quyền sau khi lưu.',
+    ],
+    [
+      'Xem việc học của người này',
+      'Bấm Xem hồ sơ học tập để mở khóa học, lộ trình và lịch sử thi. Nút chỉ hiện khi bạn có quyền xem báo cáo.',
     ],
   ]),
   ...screen('/admin/courses/ai-drafts/:jobId', 'COURSE_MANAGEMENT', [

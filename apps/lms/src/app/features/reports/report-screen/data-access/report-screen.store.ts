@@ -33,6 +33,7 @@ import {
   type ReportFilters,
   type ReportTab,
 } from './report-query';
+import type { ProfileLinkState } from '../../data-access/profile-origin';
 import { reportPickers } from './report-pickers';
 import { learningFilter, progressReport } from './progress-report';
 
@@ -224,6 +225,20 @@ export class ReportScreenStore {
     );
   });
   readonly page$ = computed(() => this.urlQuery().page);
+  /** What a link to a person's Hồ sơ học tập carries, so its way back restores this report. */
+  readonly profileLinkState$ = computed((): ProfileLinkState => {
+    const dim = this.params()?.get('dim');
+    const queryParams = queryFromFilters(
+      this.filters$(),
+      this.page$(),
+      TAB_FILTERS[this.tab$() ?? 'overview'],
+    );
+    return {
+      from: this.router
+        .createUrlTree(dim ? ['/reports', dim] : ['/reports'], { queryParams })
+        .toString(),
+    };
+  });
   /** Rows per page of the open table; chosen in the page, not kept in the URL. */
   readonly pageSize$ = computed(() =>
     this.progress$() ? this.progress.pageSize$() : this.state.pageSize(),

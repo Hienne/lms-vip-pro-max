@@ -1,0 +1,61 @@
+@if (store.isForbidden$()) {
+<ui-empty
+  title="Bạn không có quyền xem hồ sơ học tập"
+  description="Chỉ người có quyền xem báo cáo của đơn vị hoặc nhóm mới mở được trang này."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" routerLink="/">Về trang chủ</a>
+</ui-empty>
+} @else if (store.isNotFound$()) {
+<ui-empty
+  title="Không tìm thấy học viên trong phạm vi của bạn."
+  description="Người này có thể đã chuyển sang nhóm khác."
+  [headingLevel]="1"
+>
+  <a uiButton variant="primary" [routerLink]="store.origin.link"
+    >{{ store.origin.label }}</a
+  >
+  @if (!store.origin.isReport) {
+  <a uiButton routerLink="/reports">Về báo cáo</a>
+  }
+</ui-empty>
+} @else {
+<div class="learner-profile">
+  @if (store.profile$(); as person) {
+  <ui-page-header [title]="person.fullName" [description]="store.identity$()">
+    <a slot="actions" uiButton [routerLink]="store.origin.link"
+      ><ui-icon name="chevron-left" size="sm" />{{ store.origin.label }}</a
+    >
+  </ui-page-header>
+
+  <ui-stat-strip aria-label="Số khóa học">
+    @for (figure of store.figures$(); track figure.filter) {
+    <ui-stat
+      [label]="figure.label"
+      [value]="figure.value | fmtNum"
+      [tone]="figure.filter === 'overdue' && figure.value ? 'danger' : 'default'"
+      [pressed]="courses.filter$() === figure.filter"
+      (press)="courses.filterBy(figure.filter)"
+    />
+    }
+  </ui-stat-strip>
+  } @else if (store.error$(); as error) {
+  <ui-error-state
+    title="Không tải được hồ sơ học tập"
+    [message]="error.message"
+    [headingLevel]="1"
+    (retry)="store.retry()"
+  />
+  } @else {
+  <div uiSkeleton variant="block" class="learner-profile__placeholder"></div>
+  }
+
+  <app-profile-course-list />
+
+  @if (store.paths$(); as paths) {
+  <app-profile-path-list [paths]="paths" />
+  }
+
+  <app-profile-attempt-list />
+</div>
+}

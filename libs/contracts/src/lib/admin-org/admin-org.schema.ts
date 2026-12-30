@@ -1,52 +1,9 @@
 import { z } from 'zod';
 import { FunctionCodeSchema } from '../identity/identity.schema';
-import { CourseStatusSchema } from '../learning/learning.schema';
 
-// The parts of lms-mockup/src/api/admin.js the backend does not have. They stay on the mock API:
-// the role editor (D2: roles are fixed by the backend, the screen is a prototype) and the
-// courses, attempts and activity tabs of a user. The users, role grants, orgs and teams the
-// backend does have live in `identity/` and `organization/`.
-
-/** One assigned course in the user's detail (mockup `courses` of `user()`). */
-export const UserCourseSchema = z.object({
-  id: z.string(),
-  code: z.string(),
-  title: z.string(),
-  required: z.boolean(),
-  /** Server-computed progress, 0 to 100. */
-  pct: z.number().int().min(0).max(100),
-  status: CourseStatusSchema,
-  overdue: z.boolean(),
-  dueAt: z.iso.datetime().nullable(),
-  lastAccessAt: z.iso.datetime().nullable(),
-  quiz: z
-    .object({
-      best: z.number().int().nullable(),
-      attempts: z.number().int().nonnegative(),
-      maxAttempts: z.number().int().positive(),
-    })
-    .nullable(),
-});
-export type UserCourse = z.infer<typeof UserCourseSchema>;
-
-export const UserAttemptSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  score: z.number().int(),
-  passed: z.boolean(),
-  at: z.iso.datetime(),
-});
-export type UserAttempt = z.infer<typeof UserAttemptSchema>;
-
-export const AuditEntrySchema = z.object({
-  id: z.string(),
-  at: z.iso.datetime(),
-  userId: z.string(),
-  action: z.string(),
-  target: z.string(),
-  detail: z.string(),
-});
-export type AuditEntry = z.infer<typeof AuditEntrySchema>;
+// The part of lms-mockup/src/api/admin.js the backend does not have. It stays on the mock API: the
+// role editor (D2: roles are fixed by the backend, the screen is a prototype). The users, role
+// grants, orgs and teams the backend does have live in `identity/` and `organization/`.
 
 /**
  * A role of the mock-only role screen: a named set of function codes. The backend has no role

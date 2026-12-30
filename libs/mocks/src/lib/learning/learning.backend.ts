@@ -10,7 +10,13 @@ import {
   type RoleplayAnswer,
   type RoleplayDecisionResult,
   type RoleplayPlay,
+  learnerProfileEndpoints,
+  LearningStatusSchema,
   learningReportEndpoints,
+  type AccountStatus,
+  type LearnerProfileAttempt,
+  type LearnerProfileCourse,
+  type LearnerProfilePath,
   type LearningReportEnrollmentRow,
   type LearningStatus,
   feedbackEndpoints,
@@ -108,11 +114,17 @@ export interface LearningPerson {
   readonly email?: string | null;
 }
 
+export interface LearningAccount extends LearningPerson {
+  readonly status: AccountStatus;
+}
+
 /** What the learning service asks the identity service: who calls, and who is in the org. */
 export interface LearningDirectory {
   /** The caller's staff code; refuses (401, 403) like the identity service does. */
   callerId(request: FakeRequest): string;
   people(): readonly LearningPerson[];
+  /** Anyone, whatever the account status; `people` lists only the active ones. */
+  account(userId: string): LearningAccount | undefined;
   /** The Nhóm whose learning the caller manages; refuses (403) a caller who manages none. */
   managedTeams(request: FakeRequest): readonly ManagedTeam[];
   /** The current name of a person, team or org, kept on the target when it is assigned. */
@@ -470,6 +482,9 @@ export class LearningBackend {
           ok(paged(sortRows(this.reportRows(r), r.query['sort']), r.query)),
       ],
       [learningReportEndpoints.exportEnrollments, (r) => this.exportReport(r)],
+      [learnerProfileEndpoints.overview, (r) => this.learnerProfile(r)],
+      [learnerProfileEndpoints.courses, (r) => this.learnerProfileCourses(r)],
+      [learnerProfileEndpoints.attempts, (r) => this.learnerProfileAttempts(r)],
       [
         learnerEndpoints.reminders,
         (r) => ok(this.reminders.due(this.directory.callerId(r))),
@@ -2134,17 +2149,27 @@ export class LearningBackend {
     const coversPerson = dashboard
       ? undefined
       : this.directory.reportScope(request);
-    const people = new Map(this.directory.people().map((p) => [p.userId, p]));
-    const rows = this.enrollments.all().flatMap((enrolled) => {
-      const person = people.get(enrolled.enrollment.userId);
+    const people = this.directory
+      .people()
+      .filter((person) => !coversPerson || coversPerson(person));
+    return filterRows(this.enrollmentRows(people, coversCourse), request.query);
+  }
+
+  /** Every enrolment of `people` in a published course, `coversCourse` narrowing the courses. */
+  private enrollmentRows(
+    people: readonly LearningPerson[],
+    coversCourse?: (course: CourseDetail['course']) => boolean,
+  ): LearningReportEnrollmentRow[] {
+    const byId = new Map(people.map((p) => [p.userId, p]));
+    return this.enrollments.all().flatMap((enrolled) => {
+      const person = byId.get(enrolled.enrollment.userId);
       const record = this.courses.find(
         (r) => r.course.id === enrolled.enrollment.courseId,
       );
       if (
         !person ||
         !record?.published ||
-        (coversCourse && !coversCourse(record.course)) ||
-        (coversPerson && !coversPerson(person))
+        (coversCourse && !coversCourse(record.course))
       )
         return [];
       const card = this.learnerCard(record, enrolled);
@@ -2185,7 +2210,116 @@ export class LearningBackend {
       };
       return [row];
     });
-    return filterRows(rows, request.query);
+  }
+
+  /** The person a caller may look up by their present unit and Nhóm; the same refusal otherwise. */
+  private overseen(request: FakeRequest): LearningAccount {
+    const covers = this.directory.reportScope(request);
+    const account = this.directory.account(request.params['userId']);
+    return account && covers(account) ? account : refuse('learningNotFound');
+  }
+
+  private learnerProfile(request: FakeRequest): FakeReply {
+    const person = this.overseen(request);
+    const { enrollments, completed, inProgress, notStarted, overdue } =
+      learningCounts(this.enrollmentRows([person]));
+    const { orgId, teamId } = person;
+    return ok({
+      generatedAt: now(),
+      userId: person.userId,
+      fullName: this.directory.nameOf('user', person.userId),
+      orgName:
+        orgId === null ? null : (this.directory.nameOf('org', orgId) ?? null),
+      teamName:
+        teamId === null
+          ? null
+          : (this.directory.nameOf('team', teamId) ?? null),
+      accountStatus: person.status,
+      counts: {
+        courses: enrollments,
+        completed,
+        inProgress,
+        notStarted,
+        overdue,
+      },
+      paths: (learningPathFixtures[person.userId] ?? [])
+        .filter((path) => path.own)
+        .map((path): LearnerProfilePath => {
+          const current = path.stages.find((stage) => stage.state === 'open');
+          return {
+            pathId: path.pathId,
+            name: path.name,
+            state: path.state,
+            stagesDone: path.stages.filter(
+              (stage) => stage.state === 'completed',
+            ).length,
+            stagesTotal: path.stages.length,
+            currentStageName: current?.name ?? null,
+            currentStageDueAt: current?.dueAt ?? null,
+            overdue: current?.overdue ?? false,
+            requiredDone: path.requiredDone,
+            requiredTotal: path.requiredTotal,
+          };
+        }),
+    });
+  }
+
+  private learnerProfileCourses(request: FakeRequest): FakeReply {
+    const person = this.overseen(request);
+    const { status, overdue, sort } = request.query;
+    if (status && !LearningStatusSchema.safeParse(status).success)
+      refuse('validationFailed');
+    const rows = filterRows(this.enrollmentRows([person]), {
+      ...(status ? { status } : {}),
+      ...(overdue ? { overdue } : {}),
+    });
+    return ok(
+      paged(
+        sortRows(rows, sort || 'enrolledAt,desc').map(
+          ({ enrollment: e, teamName }): LearnerProfileCourse => ({
+            courseId: e.courseId,
+            courseCode: e.courseCode,
+            courseTitle: e.courseTitle,
+            programName: e.programName,
+            status: e.status,
+            progressPercent: e.progressPercent,
+            assigned: e.assigned,
+            mandatory: e.mandatory,
+            enrolledAt: e.enrolledAt,
+            lastAccessAt: e.lastAccessAt,
+            completedAt: e.completedAt,
+            dueAt: e.dueAt,
+            overdue: e.overdue,
+            enrolledTeamName: e.teamId === person.teamId ? null : teamName,
+          }),
+        ),
+        request.query,
+      ),
+    );
+  }
+
+  /** The one attempt the exam reports of this mock know. */
+  private learnerProfileAttempts(request: FakeRequest): FakeReply {
+    const { userId } = this.overseen(request);
+    const attempts: LearnerProfileAttempt[] =
+      userId === '000004'
+        ? [
+            {
+              attemptId: 1,
+              quizTitle: 'Luyện tập Core Banking',
+              courseTitle: 'Tổng quan hệ thống Core Banking',
+              attemptNo: 1,
+              status: 'SUBMITTED',
+              startedAt: '2026-11-01T01:50:00Z',
+              submittedAt: '2026-11-01T02:00:00Z',
+              correctCount: 1,
+              totalQuestions: 2,
+              scorePercent: 50,
+              passed: false,
+            },
+          ]
+        : [];
+    return ok(paged(attempts, request.query));
   }
 
   private managementDashboard(request: FakeRequest): FakeReply {

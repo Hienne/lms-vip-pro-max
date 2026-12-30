@@ -1,0 +1,73 @@
+<ui-section-card title="Khóa học">
+  <div class="course-list">
+    <ui-segmented
+      class="course-list__filter"
+      label="Lọc khóa học"
+      [options]="filters"
+      [value]="store.filter$()"
+      (valueChange)="store.filterBy($event)"
+    />
+    @if (store.error$(); as error) {
+    <ui-error-state
+      title="Không tải được danh sách khóa học"
+      [message]="error.message"
+      (retry)="store.retry()"
+    />
+    } @else if (store.isLoading$()) {
+    <div uiSkeleton variant="block" class="course-list__placeholder"></div>
+    } @else {
+    <p class="course-list__count" role="status">
+      {{ store.total$() }} khóa học
+    </p>
+    <ui-data-table
+      caption="Các khóa học"
+      [columns]="columns"
+      [rows]="store.rows$()"
+      [total]="store.total$()"
+      [sort]="store.sort$()"
+      [page]="store.page$()"
+      [pageSize]="store.pageSize$()"
+      (sortChange)="store.sortBy($event)"
+      (pageChange)="store.showPage($event)"
+      (pageSizeChange)="store.changePageSize($event)"
+    >
+      <ng-template uiDataTableCell="courseTitle" [of]="store.rows$()" let-row>
+        <span uiTablePrimary>{{ row.courseTitle }}</span>
+        @if (row.enrolledTeamName) {
+        <span uiTableSub class="course-list__team"
+          >Ghi danh khi ở {{ row.enrolledTeamName }}</span
+        >
+        }
+      </ng-template>
+      <ng-template
+        uiDataTableCell="progressPercent"
+        [of]="store.rows$()"
+        let-row
+      >
+        <div class="course-list__progress">
+          <span class="course-list__percent"
+            >{{ row.progressPercent | fmtPct }}</span
+          >
+          <ui-progress
+            size="sm"
+            [value]="row.progressPercent"
+            [label]="'Tiến độ ' + row.courseTitle"
+          />
+        </div>
+      </ng-template>
+      <ng-template uiDataTableCell="status" [of]="store.rows$()" let-row>
+        <app-course-status dot [status]="row.status" [overdue]="row.overdue" />
+      </ng-template>
+      <ng-template uiDataTableCell="dueAt" [of]="store.rows$()" let-row>
+        <span [class.course-list__late]="row.overdue"
+          >{{ row.dueAt | fmtDate }}</span
+        >
+      </ng-template>
+      <ng-template uiDataTableCell="lastAccessAt" [of]="store.rows$()" let-row>
+        {{ row.lastAccessAt | fmtRelative }}
+      </ng-template>
+      <ui-empty slot="empty" variant="inline" [title]="store.emptyTitle$()" />
+    </ui-data-table>
+    }
+  </div>
+</ui-section-card>
